@@ -337,8 +337,41 @@
       results,
       h('div', { class: 'grid-2' },
         panel('Latest feedback', 'message-square', null, o.feedback.length ? h('ul', { class: 'plain-list' }, o.feedback.map(f => h('li', {}, h('strong', {}, f.email), ' · ', when(f.at), f.rating ? ' · ' + f.rating + '/5' : '', h('p', { class: 'pre' }, f.message)))) : h('p', { class: 'muted' }, 'No feedback yet.')),
-        panel('Invite codes', 'ticket', null, o.betaCodes.length ? tw(h('table', {}, h('tr', {}, h('th', {}, 'Code'), h('th', {}, 'Accounts'), h('th', {}, 'Last used')), o.betaCodes.map(c => h('tr', {}, h('td', {}, c.code), h('td', {}, String(c.accounts)), h('td', {}, when(c.last_used)))))) : h('p', { class: 'muted' }, 'No sign-ups with a code yet.'))),
+        null),
+      await inviteCodesPanel(),
       h('p', {}, link('/app/admin/audit', 'Open the audit log')));
+  }
+  /** SCOPE-13: make, share and turn off invite codes. */
+  async function inviteCodesPanel() {
+    const box = h('div', { id: 'invite-codes', class: 'stack' });
+    const out = h('div', {});
+    const shareLink = code => location.origin + '/signup?invite=' + encodeURIComponent(code);
+    async function load() {
+      const d = await api('GET', '/admin/api/invite-codes');
+      const mode = d.inviteOnly ? msg('Sign-up is invite-only: people need one of the codes below.', 'ok')
+        : msg('Sign-up is open to everyone. Creating a code makes sign-up invite-only.', 'warn');
+      const toggle = c => c.source !== 'admin' ? h('span', { class: 'muted' }, 'server settings') : h('button', { type: 'button', class: 'sm ' + (c.active ? 'danger' : 'secondary'), onclick: async e => {
+        const btn = e.currentTarget;   // gone after the await below
+        if (c.active && !(await confirmBox('Turn off ' + c.code + '?', 'Nobody can sign up with it any more. Accounts already made keep working.', 'Turn off', true))) return;
+        try { await busy(btn, () => api('POST', '/admin/api/invite-codes/' + encodeURIComponent(c.code) + (c.active ? '/disable' : '/enable'), {})); toast(c.code + (c.active ? ' turned off' : ' turned on')); await load(); }
+        catch (err) { toast(err.message, 'error'); } } }, c.active ? 'Turn off' : 'Turn on');
+      const table = d.codes.length ? tw(h('table', {}, h('tr', {}, h('th', {}, 'Code'), h('th', {}, 'For'), h('th', {}, 'Accounts'), h('th', {}, 'Last used'), h('th', {}, 'State'), h('th', {}, '')),
+        d.codes.map(c => h('tr', { 'data-code': c.code }, h('td', {}, h('code', {}, c.code)), h('td', {}, c.note || '—'), h('td', { class: 'num' }, c.accounts + (c.maxUses ? ' / ' + c.maxUses : '')),
+          h('td', {}, when(c.last_used)), h('td', {}, c.active ? h('span', { class: 'tag ok' }, 'On') : h('span', { class: 'tag bad' }, 'Off')),
+          h('td', { class: 'num' }, c.active ? copyBtn(shareLink(c.code)) : null, ' ', toggle(c)))))) : h('p', { class: 'muted' }, 'No codes yet.');
+      fill(box, mode, table);
+    }
+    const create = form([['note', 'Who is it for', 'text', { maxlength: 200, required: true, placeholder: 'e.g. Rahul, QA group' }],
+      ['maxUses', 'Account limit (empty = no limit)', 'number', { min: 1, max: 100000, step: 1 }],
+      ['code', 'Custom code (empty = random)', 'text', { maxlength: 64, pattern: '[A-Za-z0-9-]{6,64}', placeholder: 'e.g. RAHUL-2026' }]], 'Create code', async d => {
+      const r = await api('POST', '/admin/api/invite-codes', d);
+      const url = shareLink(r.code);
+      fill(out, h('div', { class: 'suggest', id: 'new-invite' }, h('strong', { class: 'row' }, icon('circle-check'), 'Code ', h('code', {}, r.code), ' is ready. Send this link:'),
+        h('p', {}, h('code', {}, url)), h('div', { class: 'row' }, copyBtn(url))));
+      await load();
+    }, { icon: 'ticket', grid: true });
+    await load();
+    return panel('Invite codes', 'ticket', null, h('p', { class: 'muted' }, 'Give someone a code to join the beta. Every change goes in the audit log.'), create, out, box);
   }
   async function adminUserPage(userId) {
     const d = await api('GET', '/admin/api/users/' + id(userId));
@@ -387,7 +420,7 @@
     const d = await api('GET', '/admin/api/audit');
     await sidebar(null, null);
     const target = e => e.target_kind === 'user' ? link('/app/admin/users/' + id(e.target_id), 'user') : e.target_kind === 'org' ? link('/app/admin/orgs/' + id(e.target_id), 'organisation') : '—';
-    const detail = e => [e.detail.q !== undefined ? 'search: "' + e.detail.q + '"' : '', e.detail.reason ? 'reason: ' + e.detail.reason : '', e.detail.to ? 'plan → ' + e.detail.to : ''].filter(Boolean).join(' · ');
+    const detail = e => [e.detail.q !== undefined ? 'search: "' + e.detail.q + '"' : '', e.detail.reason ? 'reason: ' + e.detail.reason : '', e.detail.to ? 'plan → ' + e.detail.to : '', e.detail.code ? 'code: ' + e.detail.code : ''].filter(Boolean).join(' · ');
     render(pageHead({ eyebrow: 'Super admin', title: 'Audit log', sub: 'Every admin view, search and change, newest first (last 100).', back: { href: '/app/admin', label: 'Admin' } }),
       panel('Entries', 'scroll-text', null, d.entries.length ? tw(h('table', { id: 'admin-audit' }, h('tr', {}, h('th', {}, 'When'), h('th', {}, 'Admin'), h('th', {}, 'Action'), h('th', {}, 'Target'), h('th', {}, 'Detail')),
         d.entries.map(e => h('tr', {}, h('td', {}, when(e.at)), h('td', {}, e.admin_email), h('td', {}, e.action.replace(/_/g, ' ')), h('td', {}, target(e)), h('td', {}, detail(e)))))) : h('p', { class: 'muted' }, 'Nothing yet.')));

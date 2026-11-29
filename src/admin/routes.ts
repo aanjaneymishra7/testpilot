@@ -33,5 +33,9 @@ export async function adminRoutes(app: FastifyInstance, admin: Admin) {
   app.post('/admin/api/orgs/:id/suspend', run((e, req) => admin.setOrgSuspended(e, p(req).id, true, b(req).reason)));
   app.post('/admin/api/orgs/:id/unsuspend', run((e, req) => admin.setOrgSuspended(e, p(req).id, false, b(req).reason)));
   app.post('/admin/api/orgs/:id/plan', run((e, req) => admin.setPlan(e, p(req).id, b(req).plan, b(req).reason)));
+  app.get('/admin/api/invite-codes', run(() => admin.inviteCodes()));
+  app.post('/admin/api/invite-codes', run((e, req) => admin.createInviteCode(e, b(req))));
+  app.post('/admin/api/invite-codes/:code/disable', run((e, req) => admin.setInviteCodeActive(e, p(req).code, false)));
+  app.post('/admin/api/invite-codes/:code/enable', run((e, req) => admin.setInviteCodeActive(e, p(req).code, true)));
   app.get('/admin/api/audit', run((_e, req) => admin.auditLog(q(req).before)));
 }

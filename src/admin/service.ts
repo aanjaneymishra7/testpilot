@@ -7,6 +7,7 @@ import type { Db } from '../db/db.js';
 import { withTx } from '../db/db.js';
 import { UUID, OrgError } from '../orgs/service.js';
 import { planSummary, setPlanManually } from '../orgs/plans.js';
+import { randomInt } from 'node:crypto';
 
 const like = (q: string) => '%' + q.replace(/[\\%_]/g, m => '\\' + m) + '%';
 const reasonOf = (v: unknown) => {
@@ -15,9 +16,18 @@ const reasonOf = (v: unknown) => {
   return r;
 };
 const queryOf = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 200) : '');
+const CODE_RE = /^[A-Z0-9-]{6,64}$/;
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // no 0/O or 1/I: easy to read out or type
+const randomCode = () => 'TP-' + [0, 1].map(() => Array.from({ length: 4 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('')).join('-');
+const codeOf = (v: unknown) => {
+  const c = typeof v === 'string' ? v.trim().toUpperCase() : '';
+  if (!CODE_RE.test(c)) throw new OrgError('bad_request', 400, 'An invite code is 6-64 letters, digits or dashes.');
+  return c;
+};
 
 export class Admin {
-  constructor(private db: Db, private superAdmins: Set<string>) {}
+  /** envCodes: TP_BETA_CODES (listed read-only next to the codes made here). */
+  constructor(private db: Db, private superAdmins: Set<string>, private envCodes: Map<string, number | null> = new Map()) {}
 
   isSuperAdminEmail(email: string) { return this.superAdmins.has(email.toLowerCase()); }
 
@@ -139,6 +149,47 @@ export class Admin {
     catch (e: any) { throw new OrgError(/not found/.test(e.message) ? 'not_found' : 'bad_request', /not found/.test(e.message) ? 404 : 400, e.message); }
     await this.audit(admin, 'set_plan', 'org', id, { reason, from: r.from, to: r.to, changed: r.changed });
     return r;
+  }
+
+  // ---------- SCOPE-13: invite codes ----------
+  async inviteCodes() {
+    const used = new Map<string, { accounts: number; last_used: string | null }>((await this.db.query(
+      `SELECT code, count(*)::int accounts, max(at) last_used FROM beta_signups GROUP BY code`)).rows.map(r => [r.code, { accounts: r.accounts, last_used: r.last_used }]));
+    const made = (await this.db.query(`SELECT code, note, max_uses, created_by, created_at, disabled_at FROM invite_codes ORDER BY created_at DESC LIMIT 1000`)).rows;
+    const codes = [
+      ...made.map(r => ({ code: r.code, source: 'admin', note: r.note, maxUses: r.max_uses, createdBy: r.created_by, createdAt: r.created_at, active: !r.disabled_at, ...(used.get(r.code) ?? { accounts: 0, last_used: null }) })),
+      ...[...this.envCodes].map(([code, max]) => ({ code, source: 'settings', note: null, maxUses: max, createdBy: null, createdAt: null, active: true, ...(used.get(code) ?? { accounts: 0, last_used: null }) })),
+    ];
+    return { inviteOnly: this.envCodes.size > 0 || made.some(r => !r.disabled_at), codes };
+  }
+
+  async createInviteCode(admin: string, body: Record<string, unknown>) {
+    const note = typeof body.note === 'string' ? body.note.trim() : '';
+    if (note.length < 1 || note.length > 200) throw new OrgError('bad_request', 400, 'Say who the code is for (1-200 characters).');
+    const rawMax = body.maxUses;
+    let maxUses: number | null = null;
+    if (rawMax !== undefined && rawMax !== null && rawMax !== '') {
+      const n = typeof rawMax === 'number' ? rawMax : typeof rawMax === 'string' && /^[0-9]{1,6}$/.test(rawMax.trim()) ? Number(rawMax.trim()) : NaN;
+      if (!Number.isInteger(n) || n < 1 || n > 100000) throw new OrgError('bad_request', 400, 'The account limit is a whole number from 1 to 100000, or leave it empty for no limit.');
+      maxUses = n;
+    }
+    const custom = typeof body.code === 'string' && body.code.trim() !== '';
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const code = custom ? codeOf(body.code) : randomCode();
+      if (this.envCodes.has(code)) { if (custom) throw new OrgError('conflict', 409, 'That code is already set in the server settings (TP_BETA_CODES).'); continue; }
+      const r = await this.db.query(`INSERT INTO invite_codes (code, note, max_uses, created_by) VALUES ($1, $2, $3, $4) ON CONFLICT (code) DO NOTHING RETURNING code`, [code, note, maxUses, admin]);
+      if (r.rows[0]) { await this.audit(admin, 'create_invite_code', null, null, { code, note, maxUses }); return { code, note, maxUses }; }
+      if (custom) throw new OrgError('conflict', 409, 'That code already exists. Pick another one.');
+    }
+    throw new OrgError('conflict', 409, 'Could not make a unique code. Try again.');
+  }
+
+  async setInviteCodeActive(admin: string, rawCode: unknown, active: boolean) {
+    const code = codeOf(rawCode);
+    const r = await this.db.query(`UPDATE invite_codes SET disabled_at = ${active ? 'NULL' : 'now()'} WHERE code = $1 RETURNING code`, [code]);
+    if (!r.rows[0]) throw new OrgError('not_found', 404, this.envCodes.has(code) ? 'That code comes from the server settings (TP_BETA_CODES); change it there.' : 'No such invite code.');
+    await this.audit(admin, active ? 'enable_invite_code' : 'disable_invite_code', null, null, { code });
+    return { code, active };
   }
 
   async auditLog(beforeId: unknown) {
