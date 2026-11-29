@@ -53,6 +53,12 @@ tokens. If you lose it, backups can't restore them.
 
 Already have a managed Postgres database? Add `--db-url postgres://USER:PASSWORD@HOST:5432/DB` (Postgres 16) to the setup command.
 
+## Landing page (optional)
+
+`deploy/landing/index.html` is the public landing page. To show it at your main domain, add
+`--landing-domain yourdomain.com` to the setup command (once; later runs remember it), and point both
+`yourdomain.com` and `www.yourdomain.com` at the server. The app stays at its own address (`--domain`).
+
 ## 5. Invite your beta testers
 
 Send them: `https://testpilot.yourdomain.com/signup?invite=LAUNCH-2026`. The code is filled in for them.

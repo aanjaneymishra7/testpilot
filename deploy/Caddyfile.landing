@@ -1,0 +1,13 @@
+
+# Public landing page (static file from deploy/landing). Added by setup.sh --landing-domain.
+__LANDING__, www.__LANDING__ {
+	encode zstd gzip
+	root * /opt/testpilot/deploy/landing
+	try_files {path} /index.html
+	file_server
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+}

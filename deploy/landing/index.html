@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TestPilot: website testing in plain words</title>
+<meta name="description" content="Paste a link. TestPilot clicks through your website like a careful person and tells you what broke, in plain words, with screenshots.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#f6f2ea}
+a{color:#17161c}a:hover{color:#2b59c3}
+.tk{animation:tkdrop .55s cubic-bezier(.3,1.4,.5,1) both}
+@keyframes tkdrop{from{opacity:0;transform:translateY(-28px)}}
+@media (prefers-reduced-motion: reduce){.tk{animation:none}}
+.btn{transition:transform .12s, box-shadow .12s}
+.btn:hover{transform:translate(-2px,-2px);box-shadow:6px 6px 0 #17161c !important}
+.btn:active{transform:translate(2px,2px);box-shadow:0 0 0 #17161c !important}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #7c5cff;outline-offset:3px}
+</style>
+</head>
+<body>
+<div style="min-height: 100vh; background: #f6f2ea; color: #17161c; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 17px; line-height: 1.55">
+
+<header style="border-bottom: 2px solid #17161c; background: #fffdf8">
+<nav style="max-width: 1240px; margin: 0 auto; padding: 14px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px">
+<a href="/" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #17161c">
+<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="1" y="1" width="32" height="32" rx="6" fill="#d4f28a" stroke="#17161c" stroke-width="2"></rect><path d="M8 18l18-9-6 17-4-6-8-2z" fill="#fffdf8" stroke="#17161c" stroke-width="2" stroke-linejoin="round"></path></svg>
+<span style="font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 22px; letter-spacing: -0.02em">TestPilot</span>
+</a>
+<div style="display: flex; flex-wrap: wrap; gap: 6px 22px; flex: 1 1 auto; font-weight: 500; font-size: 15px">
+<a href="#checks" style="text-decoration: none">What it checks</a>
+<a href="#how" style="text-decoration: none">How it works</a>
+<a href="#safety" style="text-decoration: none">Safety</a>
+</div>
+<a href="https://app.testpilot.ai.id/login" style="font-weight: 500; font-size: 15px; text-decoration: none">Log in</a>
+<a href="https://app.testpilot.ai.id/signup" class="btn" style="background: #d4f28a; border: 2px solid #17161c; border-radius: 6px; box-shadow: 4px 4px 0 #17161c; padding: 10px 18px; font-weight: 600; font-size: 15px; text-decoration: none; color: #17161c">Join the beta</a>
+</nav>
+</header>
+
+<section style="max-width: 1240px; margin: 0 auto; padding: 72px 24px 88px; display: flex; flex-wrap: wrap; gap: 56px; align-items: center">
+<div style="flex: 1 1 520px; min-width: 0">
+<h1 style="margin: 0 0 24px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(44px, 6.4vw, 88px); line-height: 0.98; letter-spacing: -0.035em">Paste a link. Get back what’s broken, in plain words.</h1>
+<p style="margin: 0 0 32px; max-width: 34em; font-size: 19px; color: #4c4955">TestPilot clicks through your website like a careful person would: every page, every form, every phone size. Then it tells you what broke, with a screenshot to prove it. No QA team, no test code.</p>
+<form action="https://docs.google.com/forms/d/e/1FAIpQLSdu2BPNQYDCKWralG676-BLsAuMdw75GyhUvjXWuZlIOGJHOQ/viewform" method="get" target="_blank" style="display: flex; flex-wrap: wrap; gap: 12px; max-width: 560px">
+<label for="site" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Your website address</label>
+<input type="hidden" name="usp" value="pp_url">
+<input id="site" name="entry.1784148138" type="url" required placeholder="https://yourshop.com" style="flex: 1 1 260px; min-width: 0; height: 56px; box-sizing: border-box; padding: 0 16px; font: inherit; font-size: 17px; background: #fffdf8; color: #17161c; border: 2px solid #17161c; border-radius: 6px">
+<button type="submit" class="btn" style="height: 56px; padding: 0 24px; font: inherit; font-weight: 600; font-size: 17px; background: #d4f28a; color: #17161c; border: 2px solid #17161c; border-radius: 6px; box-shadow: 4px 4px 0 #17161c; cursor: pointer">Request an invite</button>
+</form>
+<p style="margin: 14px 0 0; font-size: 15px; color: #4c4955">Free during the beta. Already have an invite code? <a href="https://app.testpilot.ai.id/signup">Sign up</a></p>
+</div>
+
+<div aria-label="Example results from a TestPilot run" role="img" style="flex: 1 1 440px; min-width: 0; display: flex; flex-direction: column; gap: 14px; max-width: 520px">
+<div class="tk" style="animation-delay: .15s">
+<div style="transform: rotate(-1.5deg); background: #ffb3a3; border: 2px solid #17161c; border-radius: 10px; box-shadow: 6px 6px 0 #17161c; padding: 18px 20px">
+<div style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline"><strong style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 22px; line-height: 1.15">The Pay button does nothing on iPhone</strong><span style="flex: none; border: 2px solid #17161c; border-radius: 99px; padding: 1px 10px; font-size: 13px; font-weight: 600; background: #fffdf8">Major</span></div>
+<p style="margin: 8px 0 0; font-family: 'IBM Plex Mono', monospace; font-size: 13.5px; line-height: 1.5">Tapped “Pay ₹1,499” on /checkout (iPhone 15)<br>No request was sent<br>Console: TypeError: cart.total is undefined</p>
+</div></div>
+<div class="tk" style="animation-delay: .35s">
+<div style="transform: rotate(1deg); margin-left: 28px; background: #ffe48f; border: 2px solid #17161c; border-radius: 10px; box-shadow: 6px 6px 0 #17161c; padding: 18px 20px">
+<div style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline"><strong style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 22px; line-height: 1.15">Cart total shows “₹NaN”</strong><span style="flex: none; border: 2px solid #17161c; border-radius: 99px; padding: 1px 10px; font-size: 13px; font-weight: 600; background: #fffdf8">Warning</span></div>
+<p style="margin: 8px 0 0; font-family: 'IBM Plex Mono', monospace; font-size: 13.5px">/cart, after removing the last item</p>
+</div></div>
+<div class="tk" style="animation-delay: .55s">
+<div style="transform: rotate(-0.5deg); margin-right: 20px; background: #d3c8ff; border: 2px solid #17161c; border-radius: 10px; box-shadow: 6px 6px 0 #17161c; padding: 18px 20px">
+<div style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline"><strong style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 22px; line-height: 1.15">Search box has no label for screen readers</strong><span style="flex: none; border: 2px solid #17161c; border-radius: 99px; padding: 1px 10px; font-size: 13px; font-weight: 600; background: #fffdf8">Access</span></div>
+<p style="margin: 8px 0 0; font-family: 'IBM Plex Mono', monospace; font-size: 13.5px">WCAG 4.1.2, on 14 pages</p>
+</div></div>
+<div class="tk" style="animation-delay: .75s">
+<div style="transform: rotate(1.5deg); margin-left: 52px; background: #b8ecc9; border: 2px solid #17161c; border-radius: 10px; box-shadow: 6px 6px 0 #17161c; padding: 18px 20px">
+<div style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline"><strong style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 22px; line-height: 1.15">Login with an email code works</strong><span style="flex: none; border: 2px solid #17161c; border-radius: 99px; padding: 1px 10px; font-size: 13px; font-weight: 600; background: #fffdf8">Passed</span></div>
+<p style="margin: 8px 0 0; font-family: 'IBM Plex Mono', monospace; font-size: 13.5px">Code arrived in 4 s, accepted once, refused when reused</p>
+</div></div>
+</div>
+</section>
+
+<section id="checks" style="border-top: 2px solid #17161c; border-bottom: 2px solid #17161c; background: #fffdf8">
+<div style="max-width: 1240px; margin: 0 auto; padding: 80px 24px">
+<h2 style="margin: 0 0 12px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(34px, 4vw, 52px); line-height: 1.05; letter-spacing: -0.03em">One run checks all of this</h2>
+<p style="margin: 0 0 40px; max-width: 36em; color: #4c4955">Each finding comes with what TestPilot did, what it saw, and a screenshot. False alarms count as bugs on our side.</p>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); border-top: 2px solid #17161c; border-left: 2px solid #17161c">
+
+<div style="border-right: 2px solid #17161c; border-bottom: 2px solid #17161c; padding: 24px; display: flex; flex-direction: column; gap: 10px; min-height: 150px">
+<h3 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 23px; line-height: 1.15; letter-spacing: -0.01em">Pages and links</h3>
+<p style="margin: 0; font-size: 15.5px; color: #4c4955">Broken links, error pages, crashes and console errors on every page it can reach.</p>
+<p style="margin: auto 0 0; align-self: flex-start; background: #ffb3a3; border: 2px solid #17161c; border-radius: 6px; padding: 4px 10px; font-family: 'IBM Plex Mono', monospace; font-size: 13px">404 on /blog/old-post</p>
+</div>
+
+<div style="border-right: 2px solid #17161c; border-bottom: 2px solid #17161c; padding: 24px; display: flex; flex-direction: column; gap: 10px; min-height: 150px">
+<h3 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 23px; line-height: 1.15; letter-spacing: -0.01em">Forms</h3>
+<p style="margin: 0; font-size: 15.5px; color: #4c4955">Missing validation, confusing errors, and fields that accept anything.</p>
+<p style="margin: auto 0 0; align-self: flex-start; background: #ffe48f; border: 2px solid #17161c; border-radius: 6px; padding: 4px 10px; font-family: 'IBM Plex Mono', monospace; font-size: 13px">Email field takes “abc”</p>
+</div>
+
+<div style="border-right: 2px solid #17161c; border-bottom: 2px solid #17161c; padding: 24px; display: flex; flex-direction: column; gap: 10px; min-height: 150px">
+<h3 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 23px; line-height: 1.15; letter-spacing: -0.01em">Accessibility</h3>
+<p style="margin: 0; font-size: 15.5px; color: #4c4955">Screen-reader labels, contrast and keyboard use, to WCAG A and AA.</p>
+<p style="margin: auto 0 0; align-self: flex-start; background: #d3c8ff; border: 2px solid #17161c; border-radius: 6px; padding: 4px 10px; font-family: 'IBM Plex Mono', monospace; font-size: 13px">Button has no name</p>
+</div>
+
+<div style="border-right: 2px solid #17161c; border-bottom: 2px solid #17161c; padding: 24px; display: flex; flex-direction: column; gap: 10px; min-height: 150px">
+<h3 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 23px; line-height: 1.15; letter-spacing: -0.01em">Every screen size</h3>
+<p style="margin: 0; font-size: 15.5px; color: #4c4955">Screenshots on phones, tablets and desktop, compared with last time.</p>
+<p style="margin: auto 0 0; align-self: flex-start; background: #b9e0ff; border: 2px solid #17161c; border-radius: 6px; padding: 4px 10px; font-family: 'IBM Plex Mono', monospace; font-size: 13px">Menu moved 40px on iPad</p>
+</div>
+
+<div style="border-right: 2px solid #17161c; border-bottom: 2px solid #17161c; padding: 24px; display: flex; flex-direction: column; gap: 10px; min-height: 150px">
+<h3 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 23px; line-height: 1.15; letter-spacing: -0.01em">Behind your login</h3>
+<p style="margin: 0; font-size: 15.5px; color: #4c4955">Signs in with a password, an email code or an authenticator app.</p>
+<p style="margin: auto 0 0; align-self: flex-start; background: #b8ecc9; border: 2px solid #17161c; border-radius: 6px; padding: 4px 10px; font-family: 'IBM Plex Mono', monospace; font-size: 13px">Logged in with OTP</p>
+</div>
+
+<div style="border-right: 2px solid #17161c; border-bottom: 2px solid #17161c; padding: 24px; display: flex; flex-direction: column; gap: 10px; min-height: 150px">
+<h3 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 23px; line-height: 1.15; letter-spacing: -0.01em">Your API</h3>
+<p style="margin: 0; font-size: 15.5px; color: #4c4955">Wrong status codes, data leaking to the wrong user, weak tokens.</p>
+<p style="margin: auto 0 0; align-self: flex-start; background: #ffb3a3; border: 2px solid #17161c; border-radius: 6px; padding: 4px 10px; font-family: 'IBM Plex Mono', monospace; font-size: 13px">User A can read user B</p>
+</div>
+
+<div style="border-right: 2px solid #17161c; border-bottom: 2px solid #17161c; padding: 24px; display: flex; flex-direction: column; gap: 10px; min-height: 150px">
+<h3 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 23px; line-height: 1.15; letter-spacing: -0.01em">Speed and search</h3>
+<p style="margin: 0; font-size: 15.5px; color: #4c4955">Slow pages, layout jumps, missing titles and descriptions.</p>
+<p style="margin: auto 0 0; align-self: flex-start; background: #ffe48f; border: 2px solid #17161c; border-radius: 6px; padding: 4px 10px; font-family: 'IBM Plex Mono', monospace; font-size: 13px">Home page LCP 4.1 s</p>
+</div>
+
+<div style="border-right: 2px solid #17161c; border-bottom: 2px solid #17161c; padding: 24px; display: flex; flex-direction: column; gap: 10px; min-height: 150px">
+<h3 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 23px; line-height: 1.15; letter-spacing: -0.01em">Content mistakes</h3>
+<p style="margin: 0; font-size: 15.5px; color: #4c4955">“undefined”, “NaN”, lorem ipsum and doubled words that slipped into production.</p>
+<p style="margin: auto 0 0; align-self: flex-start; background: #ffd2b0; border: 2px solid #17161c; border-radius: 6px; padding: 4px 10px; font-family: 'IBM Plex Mono', monospace; font-size: 13px">“the the” on /about</p>
+</div>
+
+</div>
+</div>
+</section>
+
+<section id="how" style="max-width: 1240px; margin: 0 auto; padding: 88px 24px">
+<h2 style="margin: 0 0 40px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(34px, 4vw, 52px); line-height: 1.05; letter-spacing: -0.03em">From link to report in three steps</h2>
+<ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 24px">
+<li style="flex: 1 1 300px; background: #fffdf8; border: 2px solid #17161c; border-radius: 10px; box-shadow: 4px 4px 0 #17161c; padding: 28px">
+<div aria-hidden="true" style="width: 52px; height: 52px; display: grid; place-items: center; background: #d4f28a; border: 2px solid #17161c; border-radius: 99px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 26px">1</div>
+<h3 style="margin: 18px 0 8px; font-family: 'Bricolage Grotesque', sans-serif; font-size: 26px; line-height: 1.15">Add your site</h3>
+<p style="margin: 0; color: #4c4955">Give it a web address. Optionally add a test login, your API spec, or what to check in plain English: “buy the cheapest shoe and pay with UPI”.</p>
+</li>
+<li style="flex: 1 1 300px; background: #fffdf8; border: 2px solid #17161c; border-radius: 10px; box-shadow: 4px 4px 0 #17161c; padding: 28px">
+<div aria-hidden="true" style="width: 52px; height: 52px; display: grid; place-items: center; background: #b9e0ff; border: 2px solid #17161c; border-radius: 99px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 26px">2</div>
+<h3 style="margin: 18px 0 8px; font-family: 'Bricolage Grotesque', sans-serif; font-size: 26px; line-height: 1.15">TestPilot tests it</h3>
+<p style="margin: 0; color: #4c4955">It runs in its own sealed browser, on desktop and phone sizes, logging in with email codes when it needs to. It only reads unless you allow more.</p>
+</li>
+<li style="flex: 1 1 300px; background: #fffdf8; border: 2px solid #17161c; border-radius: 10px; box-shadow: 4px 4px 0 #17161c; padding: 28px">
+<div aria-hidden="true" style="width: 52px; height: 52px; display: grid; place-items: center; background: #b8ecc9; border: 2px solid #17161c; border-radius: 99px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 26px">3</div>
+<h3 style="margin: 18px 0 8px; font-family: 'Bricolage Grotesque', sans-serif; font-size: 26px; line-height: 1.15">Read what broke</h3>
+<p style="margin: 0; color: #4c4955">Get a report anyone on the team can read, a PDF to share, and a comment on every pull request in GitHub, GitLab or Bitbucket.</p>
+</li>
+</ol>
+</section>
+
+<section style="max-width: 1240px; margin: 0 auto; padding: 0 24px 88px; display: flex; flex-wrap: wrap; gap: 48px; align-items: center">
+<div style="flex: 1 1 380px; min-width: 0">
+<h2 style="margin: 0 0 16px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(34px, 4vw, 52px); line-height: 1.05; letter-spacing: -0.03em">Catch it before it’s merged</h2>
+<p style="margin: 0; max-width: 30em; color: #4c4955">Connect GitHub in one click. Every pull request gets tested against its preview, and TestPilot leaves one comment that updates as you push. Pull requests from forks are always tested read-only.</p>
+</div>
+<div style="flex: 1 1 520px; min-width: 0; background: #fffdf8; border: 2px solid #17161c; border-radius: 10px; box-shadow: 6px 6px 0 #17161c; overflow: hidden">
+<div style="display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-bottom: 2px solid #17161c; background: #ede7db; font-size: 14px">
+<span aria-hidden="true" style="width: 24px; height: 24px; border-radius: 99px; background: #d4f28a; border: 2px solid #17161c"></span>
+<strong>testpilot</strong><span style="color: #4c4955">commented on pull request #214</span>
+</div>
+<div style="padding: 20px 22px; display: flex; flex-direction: column; gap: 12px">
+<p style="margin: 0; font-weight: 600; font-size: 18px">2 new problems since the main branch</p>
+<div style="display: flex; gap: 10px; align-items: flex-start"><span style="flex: none; margin-top: 3px; width: 14px; height: 14px; background: #ffb3a3; border: 2px solid #17161c; border-radius: 3px"></span><span>Signup form accepts an empty phone number on <code style="font-family: 'IBM Plex Mono', monospace; font-size: 14px">/register</code></span></div>
+<div style="display: flex; gap: 10px; align-items: flex-start"><span style="flex: none; margin-top: 3px; width: 14px; height: 14px; background: #ffe48f; border: 2px solid #17161c; border-radius: 3px"></span><span>Header overlaps the menu on Pixel 7, landscape: see the before and after</span></div>
+<div style="display: flex; gap: 10px; align-items: flex-start"><span style="flex: none; margin-top: 3px; width: 14px; height: 14px; background: #b8ecc9; border: 2px solid #17161c; border-radius: 3px"></span><span>38 pages and 112 API calls checked with nothing else new</span></div>
+</div>
+</div>
+</section>
+
+<section id="safety" style="border-top: 2px solid #17161c; border-bottom: 2px solid #17161c; background: #d3c8ff">
+<div style="max-width: 1240px; margin: 0 auto; padding: 88px 24px; display: flex; flex-wrap: wrap; gap: 48px">
+<div style="flex: 1 1 360px; min-width: 0">
+<h2 style="margin: 0 0 16px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(38px, 4.6vw, 64px); line-height: 1; letter-spacing: -0.035em">Safe to point at your live site</h2>
+<p style="margin: 0; max-width: 26em">TestPilot is built to find problems without causing any. These rules can’t be switched off by accident.</p>
+</div>
+<ul style="flex: 1 1 520px; min-width: 0; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px">
+<li style="background: #fffdf8; border: 2px solid #17161c; border-radius: 10px; padding: 20px"><strong style="display: block; margin-bottom: 6px; font-family: 'Bricolage Grotesque', sans-serif; font-size: 20px">Read-only by default</strong>It won’t submit forms, place orders or delete anything until you prove you own the domain and turn on deeper tests.</li>
+<li style="background: #fffdf8; border: 2px solid #17161c; border-radius: 10px; padding: 20px"><strong style="display: block; margin-bottom: 6px; font-family: 'Bricolage Grotesque', sans-serif; font-size: 20px">Cleans up after itself</strong>It only ever deletes what it created, and puts back anything a test changed.</li>
+<li style="background: #fffdf8; border: 2px solid #17161c; border-radius: 10px; padding: 20px"><strong style="display: block; margin-bottom: 6px; font-family: 'Bricolage Grotesque', sans-serif; font-size: 20px">Your secrets stay secret</strong>Passwords and tokens are encrypted, and never appear in reports, screenshots or AI prompts.</li>
+<li style="background: #fffdf8; border: 2px solid #17161c; border-radius: 10px; padding: 20px"><strong style="display: block; margin-bottom: 6px; font-family: 'Bricolage Grotesque', sans-serif; font-size: 20px">Sealed off from the rest</strong>Every run gets its own locked-down browser. Your team’s results are visible to your team only.</li>
+</ul>
+</div>
+</section>
+
+<section style="max-width: 1240px; margin: 0 auto; padding: 96px 24px">
+<div style="background: #ffe48f; border: 2px solid #17161c; border-radius: 10px; box-shadow: 8px 8px 0 #17161c; padding: clamp(28px, 5vw, 64px); display: flex; flex-wrap: wrap; gap: 32px; align-items: center; justify-content: space-between">
+<div style="flex: 1 1 460px; min-width: 0">
+<h2 style="margin: 0 0 14px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(36px, 4.4vw, 60px); line-height: 1; letter-spacing: -0.035em">The beta is open, a few teams at a time</h2>
+<p style="margin: 0; max-width: 32em">Beta testers get every feature free. There’s a Feedback button on every page, and we read all of it. Got an invite code? Create your account now.</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px; align-items: flex-start">
+<a href="https://app.testpilot.ai.id/signup" class="btn" style="background: #d4f28a; border: 2px solid #17161c; border-radius: 6px; box-shadow: 4px 4px 0 #17161c; padding: 16px 28px; font-weight: 600; font-size: 18px; text-decoration: none; color: #17161c">Sign up with your code</a>
+<a href="https://docs.google.com/forms/d/e/1FAIpQLSdu2BPNQYDCKWralG676-BLsAuMdw75GyhUvjXWuZlIOGJHOQ/viewform" target="_blank" rel="noopener" style="font-weight: 500">No code? Request an invite</a>
+</div>
+</div>
+</section>
+
+<footer style="border-top: 2px solid #17161c; background: #fffdf8">
+<div style="max-width: 1240px; margin: 0 auto; padding: 28px 24px; display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; font-size: 15px">
+<span style="font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 19px">TestPilot</span>
+<span style="flex: 1 1 auto; color: #4c4955">Made in India.</span>
+<a href="https://app.testpilot.ai.id/login">Log in</a>
+<a href="https://app.testpilot.ai.id/signup">Sign up</a>
+<a href="mailto:betasupport@testpilot.ai.id">Contact</a>
+</div>
+</footer>
+</div>
+</body>
+</html>
