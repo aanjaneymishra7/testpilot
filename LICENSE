@@ -1,0 +1,16 @@
+Copyright (c) 2026 Aanjaney Mishra. All rights reserved.
+
+TestPilot and all files in this repository are proprietary and confidential.
+
+No permission is granted to use, copy, modify, merge, publish, distribute,
+sublicense, sell, host or offer as a service any part of this software,
+in source or compiled form, without the prior written permission of the
+copyright holder.
+
+Third-party components included with or used by this software (for example
+the packages listed in package.json, the fonts in src/dashboard/static and
+axe-core) remain under their own licences.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY ARISING FROM THE USE OF THE SOFTWARE.

@@ -19,7 +19,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "UNLICENSED",
   "dependencies": {
     "@ai-sdk/openai": "^4.0.118",
     "@peculiar/x509": "^3.1.0",
@@ -55,5 +55,6 @@
     "@types/pngjs": "^6.0.5",
     "@types/smtp-server": "^3.5.13",
     "lucide-static": "^0.468.0"
-  }
+  },
+  "private": true
 }
