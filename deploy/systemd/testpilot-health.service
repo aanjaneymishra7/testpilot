@@ -1,0 +1,6 @@
+[Unit]
+Description=TestPilot health check (emails TP_OPS_EMAIL on problems)
+
+[Service]
+Type=oneshot
+ExecStart=/opt/testpilot/deploy/healthcheck.sh

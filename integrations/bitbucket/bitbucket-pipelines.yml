@@ -1,0 +1,21 @@
+# TestPilot visual/behaviour check for Bitbucket pull requests (merge into your bitbucket-pipelines.yml).
+# Use EITHER this step OR the Bitbucket webhook link (project page → Code hosts), not both: each starts a run.
+#
+# Setup (Repository settings → Repository variables):
+#   TESTPILOT_URL, TESTPILOT_PROJECT, TESTPILOT_KEY (mark Secured: secured variables are not given to pipelines of fork PRs)
+#   TESTPILOT_CI_SHA256 (optional, recommended) sha256 of $TESTPILOT_URL/ci/testpilot-ci.mjs, to pin the script
+#   TESTPILOT_PREVIEW_URL (optional) a preview URL to test instead of the project's URL
+# Exit codes: 0 pass / first baseline, 1 regressions (step fails), 2 error / timeout.
+pipelines:
+  pull-requests:
+    '**':
+      - step:
+          name: TestPilot
+          image: node:22-alpine
+          clone:
+            enabled: false      # the check runs against the deployed site, not the checkout
+          script:
+            - test -n "$TESTPILOT_URL" && test -n "$TESTPILOT_KEY" && test -n "$TESTPILOT_PROJECT" || { echo "testpilot - set TESTPILOT_URL, TESTPILOT_KEY (secured) and TESTPILOT_PROJECT"; exit 2; }
+            - wget -q -O testpilot-ci.mjs "$TESTPILOT_URL/ci/testpilot-ci.mjs" || exit 2
+            - if [ -n "$TESTPILOT_CI_SHA256" ]; then echo "$TESTPILOT_CI_SHA256  testpilot-ci.mjs" | sha256sum -c - || exit 2; fi
+            - node testpilot-ci.mjs --project "$TESTPILOT_PROJECT" ${TESTPILOT_PREVIEW_URL:+--url "$TESTPILOT_PREVIEW_URL"} --timeout 900

@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "TestPilot: test this page",
+  "version": "0.1.0",
+  "description": "Start a TestPilot run for the page you are looking at, and see the result.",
+  "action": { "default_popup": "popup.html", "default_title": "TestPilot" },
+  "permissions": ["activeTab", "storage"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "content_security_policy": { "extension_pages": "default-src 'self'; connect-src https: http://localhost:* http://127.0.0.1:*; img-src 'self'" }
+}

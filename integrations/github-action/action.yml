@@ -1,0 +1,14 @@
+name: TestPilot regression check
+description: Run a TestPilot project (optionally against a preview URL) and fail the job on visual or behaviour regressions.
+inputs:
+  project: { description: TestPilot project id, required: true }
+  url: { description: Preview URL to test instead of the project's URL (read-only unless verified), required: false, default: '' }
+  timeout: { description: Seconds to wait for the result, required: false, default: '900' }
+  testpilot-url: { description: Your TestPilot address, required: true }
+  api-key: { description: TestPilot API key (store it as a secret), required: true }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env: { TESTPILOT_URL: '${{ inputs.testpilot-url }}', TESTPILOT_KEY: '${{ inputs.api-key }}', TP_PROJECT: '${{ inputs.project }}', TP_URL: '${{ inputs.url }}', TP_TIMEOUT: '${{ inputs.timeout }}' }
+      run: node "${{ github.action_path }}/testpilot-ci.mjs" --project "$TP_PROJECT" --timeout "$TP_TIMEOUT" ${TP_URL:+--url "$TP_URL"}

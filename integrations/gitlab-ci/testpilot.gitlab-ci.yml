@@ -1,0 +1,22 @@
+# TestPilot visual/behaviour check for GitLab merge requests.
+# Use EITHER this job OR the GitLab webhook link (project page → Code hosts), not both: each starts a run.
+#
+# Setup (Settings → CI/CD → Variables):
+#   TESTPILOT_URL      e.g. https://app.testpilot.example
+#   TESTPILOT_KEY      an org API key — mark it Masked AND Protected, so pipelines from forks never receive it
+#   TESTPILOT_PROJECT  the TestPilot project id
+#   TESTPILOT_CI_SHA256 (optional, recommended) sha256 of $TESTPILOT_URL/ci/testpilot-ci.mjs, to pin the script
+#   TESTPILOT_PREVIEW_URL (optional) a review-app URL to test instead of the project's URL
+# Exit codes: 0 pass / first baseline, 1 regressions (job fails), 2 error / timeout.
+testpilot:
+  image: node:22-alpine
+  stage: test
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  variables:
+    GIT_STRATEGY: none          # the check runs against the deployed site, not the checkout
+  script:
+    - test -n "$TESTPILOT_URL" && test -n "$TESTPILOT_KEY" && test -n "$TESTPILOT_PROJECT" || { echo "testpilot - set TESTPILOT_URL, TESTPILOT_KEY (masked + protected) and TESTPILOT_PROJECT"; exit 2; }
+    - wget -q -O testpilot-ci.mjs "$TESTPILOT_URL/ci/testpilot-ci.mjs" || exit 2
+    - if [ -n "$TESTPILOT_CI_SHA256" ]; then echo "$TESTPILOT_CI_SHA256  testpilot-ci.mjs" | sha256sum -c - || exit 2; fi
+    - node testpilot-ci.mjs --project "$TESTPILOT_PROJECT" ${TESTPILOT_PREVIEW_URL:+--url "$TESTPILOT_PREVIEW_URL"} --timeout 900

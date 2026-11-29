@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>TestPilot</title>
+<style>body{font:13px/1.4 system-ui,sans-serif;width:320px;margin:12px;color:#1d2433}h1{font-size:15px;margin:0 0 8px}label{display:block;margin:6px 0 2px;font-weight:600}
+input{width:100%;box-sizing:border-box;padding:6px;border:1.5px solid #1d2433;border-radius:6px}button{margin-top:8px;padding:7px 12px;border:2px solid #1d2433;border-radius:8px;background:#d9f99d;font-weight:700;cursor:pointer}
+.muted{color:#667085;font-size:12px}.err{color:#b42318}code{word-break:break-all}#settings{display:none}</style></head>
+<body><h1>TestPilot</h1>
+<div id="main"><p class="muted">Page: <code id="page"></code></p>
+<label><input type="checkbox" id="whole" style="width:auto"> Also follow links (up to 10 pages)</label>
+<button id="go">Test this page</button> <button id="gear" title="Settings" aria-label="Settings">⚙</button><div id="out" aria-live="polite"></div></div>
+<div id="settings"><label for="base">TestPilot address</label><input id="base" placeholder="https://testpilot.example.com">
+<label for="key">API key</label><input id="key" type="password" placeholder="tp_live_…" autocomplete="off">
+<p class="muted">Create a key in TestPilot → API keys. It is kept only in this browser.</p><button id="save">Save</button></div>
+<script src="popup.js"></script></body></html>

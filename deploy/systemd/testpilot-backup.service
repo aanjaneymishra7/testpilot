@@ -1,0 +1,6 @@
+[Unit]
+Description=TestPilot database backup
+
+[Service]
+Type=oneshot
+ExecStart=/opt/testpilot/deploy/backup.sh

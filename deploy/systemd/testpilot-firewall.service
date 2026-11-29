@@ -1,0 +1,15 @@
+[Unit]
+Description=TestPilot firewall (test containers: public internet only; server: SSH, HTTP, HTTPS only)
+After=docker.service network-online.target
+Requires=docker.service
+Before=testpilot.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=/etc/testpilot/firewall
+ExecStart=/opt/testpilot/infra/egress-firewall.sh
+ExecStart=/opt/testpilot/deploy/host-firewall.sh
+
+[Install]
+WantedBy=multi-user.target

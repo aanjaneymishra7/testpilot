@@ -1,0 +1,22 @@
+# TestPilot behind Caddy: automatic HTTPS (Let's Encrypt), HTTP -> HTTPS, compression.
+{
+	email __EMAIL__
+}
+
+__DOMAIN__ {
+	encode zstd gzip
+	request_body {
+		max_size 25MB
+	}
+	# Only the app; health and metrics stay on the server (127.0.0.1:4000).
+	@internal path /internal/*
+	respond @internal 404
+	reverse_proxy 127.0.0.1:4000
+	header -Server
+	log {
+		output file /var/log/caddy/testpilot.log {
+			roll_size 50MiB
+			roll_keep 5
+		}
+	}
+}

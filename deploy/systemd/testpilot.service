@@ -1,0 +1,34 @@
+[Unit]
+Description=TestPilot (web, worker, scheduler)
+Wants=network-online.target
+After=network-online.target docker.service postgresql.service testpilot-firewall.service
+Requires=docker.service testpilot-firewall.service
+
+[Service]
+User=testpilot
+Group=testpilot
+SupplementaryGroups=docker
+WorkingDirectory=/opt/testpilot
+EnvironmentFile=/etc/testpilot/env
+ExecStart=__NODE__ --import tsx src/platform/main.ts
+Restart=always
+RestartSec=5
+TimeoutStopSec=120
+# Lock-down: read-only system, own data folder only, no privilege gain.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/testpilot
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+UMask=0027
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
