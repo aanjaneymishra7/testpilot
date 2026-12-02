@@ -82,7 +82,7 @@ export async function authRoutes(app: FastifyInstance, accounts: Accounts, o: Au
   });
 
   // What the signup page needs to show (no secrets: only whether a code is required).
-  app.get('/auth/signup-options', async () => ({ inviteCodeRequired: accounts.betaOn() }));
+  app.get('/auth/signup-options', async () => ({ inviteCodeRequired: await accounts.betaOn() }));
 
   app.post('/auth/verify-email', noCsrf, async (req, reply) => {
     const b = body(z.object({ token: Token }), req, reply); if (!b) return;

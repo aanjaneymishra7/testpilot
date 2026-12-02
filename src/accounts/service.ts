@@ -75,7 +75,16 @@ export class Accounts {
 
   // ---------- sign up / verification ----------
   /** Always answers "check your email" for a valid request, whether or not the email already has an account. */
-  betaOn() { return !!this.o.betaCodes?.size; }
+  /** Invite-only while TP_BETA_CODES has codes or any admin-made code (SCOPE-13) is on. */
+  async betaOn() {
+    return !!this.o.betaCodes?.size || !!(await this.db.query(`SELECT 1 FROM invite_codes WHERE disabled_at IS NULL LIMIT 1`)).rows[0];
+  }
+  /** A usable code's account limit (null = none), or undefined if the code doesn't exist / is turned off. */
+  private async codeLimit(code: string, db: { query: Db['query'] } = this.db): Promise<{ max: number | null } | undefined> {
+    if (this.o.betaCodes?.has(code)) return { max: this.o.betaCodes.get(code)! };
+    const r = (await db.query(`SELECT max_uses FROM invite_codes WHERE code = $1 AND disabled_at IS NULL`, [code])).rows[0];
+    return r ? { max: r.max_uses ?? null } : undefined;
+  }
   async signup(rawEmail: unknown, password: unknown, ip: string, rawCode?: unknown): Promise<{ ok: true } | { ok: false; error: 'invalid_email' | 'weak_password' | 'rate_limited' | 'invite_required' | 'invite_used_up'; message: string }> {
     const email = normalizeEmail(rawEmail);
     if (!email) return { ok: false, error: 'invalid_email', message: 'Enter a valid email address' };
@@ -83,9 +92,9 @@ export class Accounts {
     if (weak) return { ok: false, error: 'weak_password', message: weak };
     if (!(await this.take('signup_ip', ip))) return { ok: false, error: 'rate_limited', message: 'Too many sign-ups from your network. Try again later.' };   // before the code check: guessing codes is rate-limited
     let code: string | null = null;
-    if (this.betaOn()) {
+    if (await this.betaOn()) {
       const c = typeof rawCode === 'string' ? rawCode.trim().toUpperCase() : '';
-      if (c && this.o.betaCodes!.has(c)) code = c;
+      if (c && /^[A-Z0-9-]{6,64}$/.test(c) && await this.codeLimit(c)) code = c;
       else if (!(await this.db.query(`SELECT 1 FROM invites WHERE email = $1 AND accepted_at IS NULL AND expires_at > $2`, [email, this.now()])).rows[0])
         return { ok: false, error: 'invite_required', message: c ? 'That invite code isn\'t valid. Check it and try again.' : 'TestPilot is in private beta. Enter the invite code you were given.' };
     }
@@ -93,14 +102,16 @@ export class Accounts {
     const ins = await withTx(this.db, async tx => {
       if (code) {
         await tx.query(`SELECT pg_advisory_xact_lock(hashtext('beta:' || $1))`, [code]);   // two signups can't both take the last place
-        const max = this.o.betaCodes!.get(code);
-        if (max != null && (await tx.query(`SELECT count(*)::int n FROM beta_signups WHERE code = $1`, [code])).rows[0].n >= max) return 'used_up' as const;
+        const lim = await this.codeLimit(code, tx);   // again, under the lock: it may have been turned off meanwhile
+        if (!lim) return 'turned_off' as const;
+        if (lim.max != null && (await tx.query(`SELECT count(*)::int n FROM beta_signups WHERE code = $1`, [code])).rows[0].n >= lim.max) return 'used_up' as const;
       }
       const r = await tx.query(`INSERT INTO users (email, password_hash) VALUES ($1, $2) ON CONFLICT (email) DO NOTHING RETURNING id`, [email, hash]);
       if (code && r.rows[0]) await tx.query(`INSERT INTO beta_signups (user_id, code) VALUES ($1, $2)`, [r.rows[0].id, code]);
       return r;
     });
     if (ins === 'used_up') return { ok: false, error: 'invite_used_up', message: 'That invite code has been used up. Ask for a new one.' };
+    if (ins === 'turned_off') return { ok: false, error: 'invite_required', message: 'That invite code isn\'t valid. Check it and try again.' };
     if (ins.rows[0]) await this.sendVerification(ins.rows[0].id, email);
     else if (await this.take('signup_notice', email)) this.mail(email, 'Someone tried to sign up with your email',
       `Someone (maybe you) tried to create a TestPilot account with this email, but you already have one.\n\nLog in: ${this.o.appUrl}/login\nForgot your password? ${this.o.appUrl}/forgot-password\n\nIf this wasn't you, you can ignore this email.`);

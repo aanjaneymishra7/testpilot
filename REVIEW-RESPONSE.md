@@ -547,3 +547,21 @@ Tests: `test/github-connect.test.ts` (7 tests incl. real-Chrome E2E). Existing `
 - No independent break-it review yet.
 - Running runs of a suspended org stop at their next heartbeat, not instantly.
 - Deleting an account doesn't delete run files on disk; retention clears them, as with deleting an org today.
+
+# SCOPE-13: invite codes from the super-admin panel (2026-11-29)
+
+**What changed:** Admin → **Invite codes**: create a code (who it's for, optional account limit, optional custom code;
+blank = random `TP-XXXX-XXXX` without look-alike characters), copy a ready share link, see accounts used per code,
+turn codes off/on. Codes from `TP_BETA_CODES` keep working and are listed read-only. Sign-up is invite-only while any
+code is on. Migration `030_invite_codes.sql`.
+
+**Safety:** same 404-for-non-admins / verified browser session / CSRF rules as the rest of `/admin/api`; every
+create/off/on is audited. A code turned off mid-sign-up is refused: it is re-checked inside the sign-up transaction
+under the per-code lock that also enforces the limit (tested as a real race).
+
+**Tests:** `test/invite-codes.test.ts` (4), `test/invite-codes-ui.test.ts` (1, Chrome). Mutations: 20/20 caught (one
+first missed, "invite-only ignores settings codes", then covered). The Chrome test found a real bug during the build
+(the Turn off button lost its reference after the confirm dialog); fixed. Full suite: 480 pass, 0 fail, 8 skipped.
+
+**Not done / limits:** no expiry dates, no emailing codes, codes are turned off rather than deleted (keeps history).
+Turning off the last code reopens sign-up to everyone; the panel says so.

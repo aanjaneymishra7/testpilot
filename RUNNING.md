@@ -129,7 +129,7 @@ npm run platform
 | `INBOX_DOMAIN`, `SMTP_PORT` | —, `25` | hosted OTP inbox (`smtp` role) |
 | `TP_RUN_TIMEOUT_MS`, `TP_RUN_MEMORY`, `TP_RUN_CPUS`, `TP_RUN_PIDS`, `TP_RUN_NETWORK`, `TP_SECCOMP` | see `infra/README.md` | per-run container limits |
 | `SMTP_URL`, `MAIL_FROM` | — (required in production) | outgoing email. `smtps://USER:PASSWORD@HOST:465` (TLS) or `smtp://…:587` (STARTTLS, required unless the host is this machine). `MAIL_FROM=TestPilot <hello@yourdomain.com>`. `TP_SKIP_SMTP_CHECK=1` skips the start-up login check |
-| `TP_BETA_CODES` | — (open signup) | private beta: `CODE[:max-accounts],…` e.g. `LAUNCH-2026:50,FRIENDS-ABCD`. Codes are case-insensitive; people with a pending org invite need none |
+| `TP_BETA_CODES` | — (open signup) | private beta: `CODE[:max-accounts],…` e.g. `LAUNCH-2026:50,FRIENDS-ABCD`. Codes are case-insensitive; people with a pending org invite need none. Super admins can also make, share and turn off codes in **Admin → Invite codes** (no restart); sign-up is invite-only while any code is on |
 | `TP_SUPER_ADMINS` | — (nobody) | emails allowed into the super-admin area `/app/admin`, comma-separated. The person must log in with that email, confirmed. API keys never get in. The deploy kit sets it to your `--email` |
 | `TP_OPS_EMAIL` | — | where in-app feedback (and, with the deploy kit, server alerts) are emailed |
 | `BACKUP_KEEP`, `BACKUP_RCLONE_DEST` | `14`, — | deploy kit: backups kept on the server; optional off-server copy via rclone |

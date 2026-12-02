@@ -116,7 +116,7 @@ export async function buildPlatform(o: PlatformOptions) {
   const orgs = new Orgs(o.db, o.mailer, { appUrl: o.appUrl, now: o.now });
   const orgAccess = makeOrgAccess(orgs);
   await feedbackRoutes(app, o.db, o.mailer, { opsEmail: o.opsEmail, appUrl: o.appUrl });
-  await adminRoutes(app, new Admin(o.db, o.superAdmins ?? new Set()));
+  await adminRoutes(app, new Admin(o.db, o.superAdmins ?? new Set(), o.betaCodes));
   await accountRoutes(app, accounts, o.db);
   await orgRoutes(app, orgs, orgAccess);
   const keys = new ApiKeys(o.db, { now: o.now });
