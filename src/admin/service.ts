@@ -1,6 +1,6 @@
 /**
- * SCOPE-12: the super-admin area's data and actions.
- * Who is an admin is decided in routes.ts (TP_SUPER_ADMINS + a verified, cookie-based session). Every method here that
+ * SCOPE-12/14: the super-admin area's data and actions.
+ * Who is an admin is decided in routes.ts (a separate admin account and session, see auth.ts). Every method here that
  * an admin calls writes one admin_audit row; nothing in the app updates or deletes those rows.
  */
 import type { Db } from '../db/db.js';
@@ -8,6 +8,8 @@ import { withTx } from '../db/db.js';
 import { UUID, OrgError } from '../orgs/service.js';
 import { planSummary, setPlanManually } from '../orgs/plans.js';
 import { randomInt } from 'node:crypto';
+import type { Accounts } from '../accounts/service.js';
+import type { Orgs } from '../orgs/service.js';
 
 const like = (q: string) => '%' + q.replace(/[\\%_]/g, m => '\\' + m) + '%';
 const reasonOf = (v: unknown) => {
@@ -27,11 +29,9 @@ const codeOf = (v: unknown) => {
 
 export class Admin {
   /** envCodes: TP_BETA_CODES (listed read-only next to the codes made here). */
-  constructor(private db: Db, private superAdmins: Set<string>, private envCodes: Map<string, number | null> = new Map()) {}
+  constructor(private db: Db, private accounts: Accounts, private orgs: Orgs, private envCodes: Map<string, number | null> = new Map()) {}
 
-  isSuperAdminEmail(email: string) { return this.superAdmins.has(email.toLowerCase()); }
-
-  async audit(admin: string, action: string, kind: 'user' | 'org' | null, id: string | null, detail: Record<string, unknown> = {}) {
+  async audit(admin: string, action: string, kind: 'user' | 'org' | 'run' | 'admin' | null, id: string | null, detail: Record<string, unknown> = {}) {
     await this.db.query(`INSERT INTO admin_audit (admin_email, action, target_kind, target_id, detail) VALUES ($1,$2,$3,$4,$5)`, [admin, action, kind, id, JSON.stringify(detail)]);
   }
 
@@ -50,16 +50,6 @@ export class Admin {
     return { users, orgs, runs, queue, feedback, betaCodes: beta };
   }
 
-  async searchUsers(admin: string, raw: unknown) {
-    const q = queryOf(raw);
-    const rows = (await this.db.query(`SELECT u.id, u.email, u.created_at, u.email_verified_at IS NOT NULL AS verified, u.suspended_at,
-        (SELECT count(*)::int FROM memberships m WHERE m.user_id = u.id) AS orgs,
-        (SELECT max(last_seen_at) FROM sessions s WHERE s.user_id = u.id) AS last_seen
-      FROM users u WHERE ($1 = '' OR u.email ILIKE $2 OR u.id::text = $1) ORDER BY u.created_at DESC LIMIT 50`, [q.toLowerCase(), like(q.toLowerCase())])).rows;
-    await this.audit(admin, 'search_users', null, null, { q });
-    return { users: rows.map(r => ({ ...r, superAdmin: this.isSuperAdminEmail(r.email) })) };
-  }
-
   async user(admin: string, id: string) {
     if (!UUID.test(id)) throw new OrgError('not_found', 404, 'Not found');
     const u = (await this.db.query(`SELECT id, email, created_at, email_verified_at, suspended_at, suspended_reason, suspended_by FROM users WHERE id = $1`, [id])).rows[0];
@@ -73,7 +63,7 @@ export class Admin {
         WHERE r.created_by_user = $1 ORDER BY r.created_at DESC LIMIT 20`, [id]),
     ]);
     await this.audit(admin, 'view_user', 'user', id);
-    return { user: { ...u, superAdmin: this.isSuperAdminEmail(u.email) }, orgs: orgs.rows, sessions: sessions.rows[0], betaCode: beta.rows[0] ?? null,
+    return { user: u, orgs: orgs.rows, sessions: sessions.rows[0], betaCode: beta.rows[0] ?? null,
       feedback: feedback.rows, runs: runs.rows };
   }
 
@@ -93,12 +83,14 @@ export class Admin {
     if (!o) throw new OrgError('not_found', 404, 'Not found');
     const [members, projects, runs, plan] = await Promise.all([
       this.db.query(`SELECT u.id, u.email, m.role, m.created_at AS joined, u.suspended_at FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.org_id = $1 ORDER BY m.created_at`, [id]),
-      this.db.query(`SELECT count(*)::int n FROM projects WHERE org_id = $1`, [id]),
+      this.db.query(`SELECT p.id, p.name, p.config->>'url' AS url, p.created_at,
+          (SELECT max(r.created_at) FROM runs r WHERE r.project_id = p.id) AS last_run
+        FROM projects p WHERE p.org_id = $1 ORDER BY p.created_at DESC LIMIT 200`, [id]),
       this.db.query(`SELECT id, kind, status, target_url, created_at, finished_at FROM runs WHERE org_id = $1 ORDER BY created_at DESC LIMIT 20`, [id]),
       planSummary(this.db, id, true),
     ]);
     await this.audit(admin, 'view_org', 'org', id);
-    return { org: o, members: members.rows, projects: projects.rows[0].n, runs: runs.rows, plan };
+    return { org: o, members: members.rows, projects: projects.rows, runs: runs.rows, plan };
   }
 
   async setUserSuspended(admin: string, id: string, suspend: boolean, rawReason: unknown) {
@@ -107,7 +99,6 @@ export class Admin {
     return withTx(this.db, async tx => {
       const u = (await tx.query(`SELECT email, suspended_at FROM users WHERE id = $1 FOR UPDATE`, [id])).rows[0];
       if (!u) throw new OrgError('not_found', 404, 'Not found');
-      if (suspend && this.isSuperAdminEmail(u.email)) throw new OrgError('forbidden', 403, 'A super admin can\'t be suspended. Remove them from TP_SUPER_ADMINS first.');
       if (suspend) {
         await tx.query(`UPDATE users SET suspended_at = now(), suspended_reason = $2, suspended_by = $3 WHERE id = $1`, [id, reason, admin]);
         await tx.query(`DELETE FROM sessions WHERE user_id = $1`, [id]);   // logged out everywhere, now
@@ -149,6 +140,148 @@ export class Admin {
     catch (e: any) { throw new OrgError(/not found/.test(e.message) ? 'not_found' : 'bad_request', /not found/.test(e.message) ? 404 : 400, e.message); }
     await this.audit(admin, 'set_plan', 'org', id, { reason, from: r.from, to: r.to, changed: r.changed });
     return r;
+  }
+
+  // ---------- SCOPE-14: every user, account controls, all activity ----------
+  async listUsers(admin: string, f: Record<string, unknown>) {
+    const q = queryOf(f.q).toLowerCase();
+    const status = ['confirmed', 'unconfirmed', 'suspended'].includes(String(f.status)) ? String(f.status) : 'all';
+    const sort = String(f.sort) === 'last_seen' ? 'last_seen DESC NULLS LAST, u.created_at DESC' : String(f.sort) === 'email' ? 'u.email ASC' : 'u.created_at DESC';
+    const page = Math.min(Math.max(Number.parseInt(String(f.page ?? '1'), 10) || 1, 1), 10_000);
+    const where = `($1 = '' OR u.email ILIKE $2 OR u.id::text = $1)
+      AND ($3 = 'all' OR ($3 = 'confirmed' AND u.email_verified_at IS NOT NULL) OR ($3 = 'unconfirmed' AND u.email_verified_at IS NULL) OR ($3 = 'suspended' AND u.suspended_at IS NOT NULL))`;
+    const args = [q, like(q), status];
+    const [total, rows] = await Promise.all([
+      this.db.query(`SELECT count(*)::int n FROM users u WHERE ${where}`, args).then(r => r.rows[0].n as number),
+      this.db.query(`SELECT u.id, u.email, u.created_at, u.email_verified_at IS NOT NULL AS verified, u.suspended_at,
+          (SELECT max(last_seen_at) FROM sessions s WHERE s.user_id = u.id) AS last_seen,
+          (SELECT count(*)::int FROM memberships m WHERE m.user_id = u.id) AS orgs,
+          (SELECT coalesce(array_agg(DISTINCT o.plan ORDER BY o.plan), '{}') FROM memberships m JOIN orgs o ON o.id = m.org_id WHERE m.user_id = u.id) AS plans
+        FROM users u WHERE ${where} ORDER BY ${sort} LIMIT 50 OFFSET $4`, [...args, (page - 1) * 50]).then(r => r.rows),
+    ]);
+    await this.audit(admin, 'list_users', null, null, { q, status, page });
+    return { users: rows, total, page, pageSize: 50 };
+  }
+
+  /** Every user as CSV. Cells that a spreadsheet would run as a formula are prefixed with ' (CSV injection). */
+  async usersCsv(admin: string) {
+    const rows = (await this.db.query(`SELECT u.id, u.email, u.created_at, u.email_verified_at, u.suspended_at,
+        (SELECT max(last_seen_at) FROM sessions s WHERE s.user_id = u.id) AS last_seen,
+        (SELECT string_agg(o.name || ' (' || m.role || ', ' || o.plan || ')', '; ' ORDER BY o.name) FROM memberships m JOIN orgs o ON o.id = m.org_id WHERE m.user_id = u.id) AS orgs
+      FROM users u ORDER BY u.created_at`)).rows;
+    const cell = (v: unknown) => {
+      let t = v instanceof Date ? v.toISOString() : v === null || v === undefined ? '' : String(v);
+      if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
+      return /[",\r\n']/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+    };
+    const head = ['id', 'email', 'joined', 'email_confirmed', 'suspended', 'last_seen', 'organisations'];
+    const lines = [head.join(','), ...rows.map(r => [r.id, r.email, r.created_at, r.email_verified_at, r.suspended_at, r.last_seen, r.orgs].map(cell).join(','))];
+    await this.audit(admin, 'export_users', null, null, { rows: rows.length });
+    return lines.join('\r\n') + '\r\n';
+  }
+
+  private async userEmail(id: string): Promise<string> {
+    if (!UUID.test(id)) throw new OrgError('not_found', 404, 'Not found');
+    const u = (await this.db.query(`SELECT email FROM users WHERE id = $1`, [id])).rows[0];
+    if (!u) throw new OrgError('not_found', 404, 'Not found');
+    return u.email;
+  }
+
+  async logoutUser(admin: string, id: string, rawReason: unknown) {
+    const reason = reasonOf(rawReason), email = await this.userEmail(id);
+    const n = (await this.db.query(`DELETE FROM sessions WHERE user_id = $1`, [id])).rowCount ?? 0;
+    await this.audit(admin, 'logout_user', 'user', id, { reason, email, sessions: n });
+    return { sessionsEnded: n };
+  }
+
+  async sendPasswordReset(admin: string, id: string, rawReason: unknown) {
+    const reason = reasonOf(rawReason); await this.userEmail(id);
+    const email = await this.accounts.sendResetLink(id);
+    if (!email) throw new OrgError('not_found', 404, 'Not found');
+    await this.audit(admin, 'send_password_reset', 'user', id, { reason, email });
+    return { sentTo: email };
+  }
+
+  async confirmEmail(admin: string, id: string, rawReason: unknown) {
+    const reason = reasonOf(rawReason), email = await this.userEmail(id);
+    const r = await this.db.query(`UPDATE users SET email_verified_at = now() WHERE id = $1 AND email_verified_at IS NULL RETURNING id`, [id]);
+    await this.audit(admin, 'confirm_email', 'user', id, { reason, email, changed: !!r.rows[0] });
+    return { confirmed: true, changed: !!r.rows[0] };
+  }
+
+  async setMemberRole(admin: string, orgId: string, userId: string, role: unknown, rawReason: unknown) {
+    const reason = reasonOf(rawReason);
+    if (!UUID.test(orgId)) throw new OrgError('not_found', 404, 'Not found');
+    const email = await this.userEmail(userId);
+    await this.orgs.changeRole(orgId, userId, role);   // owner/member only; an org keeps at least one owner (same lock as the app)
+    await this.audit(admin, 'change_role', 'org', orgId, { reason, user: userId, email, role });
+    return { role };
+  }
+
+  async deleteUser(admin: string, id: string, confirm: unknown, rawReason: unknown) {
+    const reason = reasonOf(rawReason), email = await this.userEmail(id);
+    if (typeof confirm !== 'string' || confirm.trim().toLowerCase() !== email) throw new OrgError('confirm_email', 400, 'Type the user\'s email exactly to confirm.');
+    return withTx(this.db, async tx => {
+      await tx.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 7))`, [id]);   // same lock as self-deletion
+      const orgs = (await tx.query(`SELECT o.id, o.name, m.role,
+          (SELECT count(*)::int FROM memberships x WHERE x.org_id = o.id) AS members,
+          (SELECT count(*)::int FROM memberships x WHERE x.org_id = o.id AND x.role = 'owner') AS owners
+        FROM memberships m JOIN orgs o ON o.id = m.org_id WHERE m.user_id = $1 FOR UPDATE OF o`, [id])).rows;
+      const blocked = orgs.filter(o => o.role === 'owner' && o.owners === 1 && o.members > 1);
+      if (blocked.length) throw new OrgError('last_owner', 409, `They are the only owner of ${blocked.map(o => `"${o.name}"`).join(', ')}, which has other members. Make someone else owner first.`);
+      const alone = orgs.filter(o => o.members === 1);
+      if (alone.length) await tx.query(`DELETE FROM orgs WHERE id = ANY($1::uuid[])`, [alone.map(o => o.id)]);
+      await tx.query(`DELETE FROM users WHERE id = $1`, [id]);
+      await tx.query(`INSERT INTO admin_audit (admin_email, action, target_kind, target_id, detail) VALUES ($1, 'delete_user', 'user', $2, $3)`,
+        [admin, id, JSON.stringify({ reason, email, deletedOrgs: alone.map(o => o.name) })]);
+      return { deleted: email, deletedOrgs: alone.map(o => o.name as string) };
+    });
+  }
+
+  async deleteOrg(admin: string, id: string, confirm: unknown, rawReason: unknown) {
+    const reason = reasonOf(rawReason);
+    if (!UUID.test(id)) throw new OrgError('not_found', 404, 'Not found');
+    return withTx(this.db, async tx => {
+      const o = (await tx.query(`SELECT name FROM orgs WHERE id = $1 FOR UPDATE`, [id])).rows[0];
+      if (!o) throw new OrgError('not_found', 404, 'Not found');
+      if (confirm !== o.name) throw new OrgError('confirm_name', 400, 'Type the organisation name exactly to confirm.');
+      const runs = (await tx.query(`SELECT count(*)::int n FROM runs WHERE org_id = $1`, [id])).rows[0].n;
+      await tx.query(`DELETE FROM orgs WHERE id = $1`, [id]);   // projects, runs, keys, domains, memberships cascade
+      await tx.query(`INSERT INTO admin_audit (admin_email, action, target_kind, target_id, detail) VALUES ($1, 'delete_org', 'org', $2, $3)`,
+        [admin, id, JSON.stringify({ reason, name: o.name, runs })]);
+      return { deleted: o.name as string };
+    });
+  }
+
+  /** Every run across every organisation, newest first, 50 at a time (cursor = the last run's id). */
+  async runs(admin: string, f: Record<string, unknown>) {
+    const status = ['queued', 'running', 'passed', 'failed', 'error', 'cancelled'].includes(String(f.status)) ? String(f.status) : '';
+    const kind = ['web', 'api'].includes(String(f.kind)) ? String(f.kind) : '';
+    const q = queryOf(f.q);
+    const org = typeof f.org === 'string' && UUID.test(f.org) ? f.org : null;
+    const before = typeof f.before === 'string' && UUID.test(f.before) ? f.before : null;
+    const rows = (await this.db.query(`SELECT r.id, r.org_id, o.name AS org_name, r.kind, r.status, r.verdict, r.target_url, r.created_at, r.finished_at,
+        u.email AS started_by, p.name AS project_name,
+        (SELECT count(*)::int FROM findings f WHERE f.run_id = r.id) AS issues
+      FROM runs r JOIN orgs o ON o.id = r.org_id LEFT JOIN users u ON u.id = r.created_by_user LEFT JOIN projects p ON p.id = r.project_id
+      WHERE ($1 = '' OR r.status = $1) AND ($2 = '' OR r.kind = $2) AND ($3 = '' OR o.name ILIKE $4 OR r.target_url ILIKE $4)
+        AND ($5::uuid IS NULL OR r.org_id = $5)
+        AND ($6::uuid IS NULL OR (r.created_at, r.id) < (SELECT created_at, id FROM runs WHERE id = $6))
+      ORDER BY r.created_at DESC, r.id DESC LIMIT 50`, [status, kind, q, like(q), org, before])).rows;
+    await this.audit(admin, 'list_runs', null, null, { status, kind, q, org });
+    return { runs: rows, next: rows.length === 50 ? rows[49].id : null };
+  }
+
+  async run(admin: string, id: string) {
+    if (!UUID.test(id)) throw new OrgError('not_found', 404, 'Not found');
+    const r = (await this.db.query(`SELECT r.id, r.org_id, o.name AS org_name, r.kind, r.status, r.verdict, r.target_url, r.summary, r.error, r.skipped,
+        r.created_at, r.started_at, r.finished_at, r.attempts, u.email AS started_by, r.created_by_key IS NOT NULL AS via_api_key, p.id AS project_id, p.name AS project_name
+      FROM runs r JOIN orgs o ON o.id = r.org_id LEFT JOIN users u ON u.id = r.created_by_user LEFT JOIN projects p ON p.id = r.project_id WHERE r.id = $1`, [id])).rows[0];
+    if (!r) throw new OrgError('not_found', 404, 'Not found');
+    const findings = (await this.db.query(`SELECT severity, type, url, message FROM findings WHERE run_id = $1
+      ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'major' THEN 1 WHEN 'minor' THEN 2 ELSE 3 END, id LIMIT 200`, [id])).rows;
+    await this.audit(admin, 'view_run', 'run', id, { org: r.org_name });
+    return { run: r, findings };
   }
 
   // ---------- SCOPE-13: invite codes ----------

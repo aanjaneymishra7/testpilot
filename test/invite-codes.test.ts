@@ -8,8 +8,8 @@ process.env.TP_HASH_THREADS = '8';
 
 const ADMIN = 'boss@testpilot.test';
 const setup = async (extra: Record<string, unknown> = {}) => {
-  const t = await platform({ superAdmins: new Set([ADMIN]), ...extra } as any);
-  const boss = await t.user(ADMIN); const ann = await t.user('ann@x.io');
+  const t = await platform({ ...extra } as any);
+  const boss = await t.admin(ADMIN); const ann = await t.user('ann@x.io');
   return { t, boss, ann };
 };
 const signup = (t: any, email: string, inviteCode?: string) => t.post('/auth/signup', { email, password: PW, ...(inviteCode !== undefined ? { inviteCode } : {}) });
