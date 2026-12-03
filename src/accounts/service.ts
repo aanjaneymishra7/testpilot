@@ -246,6 +246,20 @@ export class Accounts {
     this.mail(email, 'Reset your TestPilot password', `Reset your password (link valid 1 hour, works once):\n${this.o.appUrl}/reset-password?token=${t.token}\n\nIf you didn't ask for this, ignore this email: your password stays the same.`);
   }
 
+  /** SCOPE-14: an admin sends the normal reset link (no per-address limit; the admin action is audited). Returns the email. */
+  async sendResetLink(userId: string): Promise<string | null> {
+    const u = (await this.db.query(`SELECT id, email FROM users WHERE id = $1`, [userId])).rows[0];
+    if (!u) return null;
+    const t = newToken();
+    await withTx(this.db, async tx => {
+      await tx.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [u.id]);
+      await tx.query(`UPDATE auth_tokens SET used_at = $2 WHERE user_id = $1 AND purpose = 'reset_password' AND used_at IS NULL`, [u.id, this.now()]);
+      await tx.query(`INSERT INTO auth_tokens (token_hash, user_id, purpose, expires_at) VALUES ($1, $2, 'reset_password', $3)`, [t.hash, u.id, new Date(this.now().getTime() + 3_600_000)]);
+    });
+    this.mail(u.email, 'Reset your TestPilot password', `TestPilot support sent you a link to set a new password (valid 1 hour, works once):\n${this.o.appUrl}/reset-password?token=${t.token}\n\nIf you didn't ask for this, you can ignore this email: your password stays the same.`);
+    return u.email;
+  }
+
   async resetPassword(token: unknown, newPassword: unknown): Promise<{ ok: true } | { ok: false; error: 'invalid_token' | 'weak_password'; message: string }> {
     // Check the password BEFORE using up the token, so a typo doesn't burn the link.
     const peek = typeof token === 'string' && /^[A-Za-z0-9_-]{20,100}$/.test(token)

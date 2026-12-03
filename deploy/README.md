@@ -72,14 +72,32 @@ Send them: `https://testpilot.yourdomain.com/signup?invite=LAUNCH-2026`. The cod
 Every message from the **Feedback** button is emailed to you (`TP_OPS_EMAIL`, set to your `--email`) and saved.
 List the last 30 days: `sudo /opt/testpilot/deploy/support.sh feedback 30`
 
-## The admin area
+## The admin console
 
-Log in with the email you gave `setup.sh` and open **Admin** in the sidebar (`/app/admin`). There you can:
-- search users and organisations, and see usage, the run queue, feedback and invite-code use;
-- suspend or unsuspend a user or an organisation, for abuse;
-- change an organisation's plan.
+The super admin is a separate account, not a customer account. Create the first one on the server:
 
-Each action needs a reason, and every view, search and change is written to the audit log. To add another admin, add their email to `TP_SUPER_ADMINS` in `/etc/testpilot/env` (comma-separated) and run `sudo systemctl restart testpilot`.
+```
+sudo /opt/testpilot/deploy/support.sh create-admin you@example.com
+```
+
+It prints a one-time password and an authenticator setup key. Add the key to an authenticator app (Google
+Authenticator, Microsoft Authenticator, 1Password...) by choosing "enter a setup key", then log in at
+`https://<your domain>/admin/login` with the email, the one-time password and the 6-digit code. You'll be asked to
+choose your own password first.
+
+In the console you can:
+- see every user with their email, filter and sort them, and download the list as CSV;
+- log a user out everywhere, email them a password-reset link, confirm their email, change their role in an
+  organisation, suspend them, or delete their account;
+- see every organisation (members, projects, runs, plan), change its plan, suspend it or delete it;
+- see every test run across all organisations, with its result and issues;
+- manage invite codes;
+- add other admins, turn them off, or reset their password and authenticator.
+
+Each change needs a reason, and every login, view, search and change is written to the audit log.
+
+Lost your authenticator? `sudo /opt/testpilot/deploy/support.sh reset-admin you@example.com` prints a new one-time
+password and setup key. `support.sh list-admins` lists admins. (`TP_SUPER_ADMINS` from older versions is ignored.)
 
 Every user also has an **Account** page: their details, change password, logged-in devices, and delete account.
 

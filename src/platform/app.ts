@@ -40,13 +40,12 @@ import { GitHubApp, githubRoutes, type GitHubConfig } from '../github/app.js';
 import { feedbackRoutes } from '../feedback/routes.js';
 import { Admin } from '../admin/service.js';
 import { adminRoutes } from '../admin/routes.js';
+import { AdminAuth } from '../admin/auth.js';
 import { accountRoutes } from '../accounts/account.js';
 
 export interface PlatformOptions {
   /** SCOPE-11: private beta invite codes (see parseBetaCodes) */
   betaCodes?: Map<string, number | null>;
-  /** SCOPE-12: emails allowed into /admin (lower case) */
-  superAdmins?: Set<string>;
   /** SCOPE-11: where in-app feedback is emailed */
   opsEmail?: string;
   /** Phase 14: alerts + PR reports after a self-hosted runner posts its result. */
@@ -112,11 +111,13 @@ export async function buildPlatform(o: PlatformOptions) {
     reply.header('cache-control', 'no-store');
   });
   const accounts = new Accounts(o.db, o.mailer, { appUrl: o.appUrl, now: o.now, betaCodes: o.betaCodes });
-  await authRoutes(app, accounts, { appUrl: o.appUrl, secureCookies: o.secureCookies ?? o.appUrl.startsWith('https:'), superAdmins: o.superAdmins });
+  const secureCookies = o.secureCookies ?? o.appUrl.startsWith('https:');
+  await authRoutes(app, accounts, { appUrl: o.appUrl, secureCookies });
   const orgs = new Orgs(o.db, o.mailer, { appUrl: o.appUrl, now: o.now });
   const orgAccess = makeOrgAccess(orgs);
   await feedbackRoutes(app, o.db, o.mailer, { opsEmail: o.opsEmail, appUrl: o.appUrl });
-  await adminRoutes(app, new Admin(o.db, o.superAdmins ?? new Set(), o.betaCodes));
+  const adminAuth = new AdminAuth(o.db, o.secretBox, { now: o.now });
+  await adminRoutes(app, new Admin(o.db, accounts, orgs, o.betaCodes), adminAuth, { secureCookies });
   await accountRoutes(app, accounts, o.db);
   await orgRoutes(app, orgs, orgAccess);
   const keys = new ApiKeys(o.db, { now: o.now });
@@ -151,5 +152,5 @@ export async function buildPlatform(o: PlatformOptions) {
   await healthRoutes(app, o.db, { token: o.metricsToken, extra: () => ({ recorderSessions: recorder.count }) });
   await dashboardRoutes(app);
   const flush = async () => { await accounts.flush(); await orgs.flush(); };
-  return { app, accounts, orgs, orgAccess, keys, keyAccess, domains, runs, apiSpecs, projects, github, gitlab, bitbucket, flush };
+  return { app, accounts, adminAuth, orgs, orgAccess, keys, keyAccess, domains, runs, apiSpecs, projects, github, gitlab, bitbucket, flush };
 }

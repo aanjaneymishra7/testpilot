@@ -26,10 +26,12 @@ test('pages carry a strict CSP and anti-framing headers; static files are an all
     assert.equal((await t.get(p)).statusCode, 404, p);
 });
 
-test('the dashboard script never turns text into HTML (no innerHTML / document.write / eval anywhere)', () => {
-  const code = readFileSync('src/dashboard/static/app.js', 'utf8').replace(/\/\/.*$/gm, '');
-  for (const sink of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'new Function', 'setAttribute(\'on', 'srcdoc'])
-    assert.ok(!code.includes(sink), sink);
+test('the dashboard and admin scripts never turn text into HTML (no innerHTML / document.write / eval anywhere)', () => {
+  for (const f of ['app.js', 'admin.js']) {
+    const code = readFileSync('src/dashboard/static/' + f, 'utf8').replace(/\/\/.*$/gm, '');
+    for (const sink of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'new Function', 'setAttribute(\'on', 'srcdoc'])
+      assert.ok(!code.includes(sink), f + ': ' + sink);
+  }
 });
 
 test('E2E in Chrome: sign up, confirm, log in, create org, start a run; hostile findings render as harmless text; key shown once', { ...needsPg, ...nonRoot }, async () => {

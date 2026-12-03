@@ -2,22 +2,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { needsPg } from './helpers/pg.js';
-import { platform } from './helpers/platform.js';
+import { platform, adminLoginInBrowser } from './helpers/platform.js';
 
 const skip = process.getuid?.() === 0 && 'browser needs non-root';
 
 test('E2E in Chrome: admin creates a code, gets the share link, the code works at sign-up, admin turns it off', { ...needsPg, skip }, async () => {
   const { chromium } = await import('playwright-core');
-  const port = 4984, base = `http://127.0.0.1:${port}`;
-  const t = await platform({ appUrl: base, superAdmins: new Set(['boss@testpilot.test']) } as any);
+  const port = 4986, base = `http://127.0.0.1:${port}`;
+  const t = await platform({ appUrl: base } as any);
   await t.app.listen({ port, host: '127.0.0.1' });
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true });
   try {
-    const boss = await t.user('boss@testpilot.test');
-    const c = await browser.newContext(); const [n, v] = boss.cookie.split('='); await c.addCookies([{ name: n, value: v, url: base }]);
+    const boss = await t.admin('boss@testpilot.test');
+    const c = await browser.newContext();
     await c.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
     const pb = await c.newPage();
-    await pb.goto(base + '/app/admin');
+    await adminLoginInBrowser(pb, t, base, boss.email, boss.password, boss.secret);
+    await pb.locator('#admin-stats').waitFor();
     const panel = pb.locator('section', { has: pb.getByRole('heading', { name: 'Invite codes' }) });
     await panel.getByText('Sign-up is open to everyone').waitFor();
     await panel.getByLabel('Who is it for').fill('Rahul from QA');
@@ -49,7 +50,7 @@ test('E2E in Chrome: admin creates a code, gets the share link, the code works a
     assert.notEqual((await t.db.query(`select disabled_at from invite_codes where code = 'RAHUL-2026'`)).rows[0].disabled_at, null);
 
     // Audit log shows the code
-    await pb.goto(base + '/app/admin/audit');
+    await pb.goto(base + '/admin/audit');
     await pb.locator('#admin-audit').getByText('code: RAHUL-2026').first().waitFor();
     assert.equal(await pb.locator('#admin-audit tr', { hasText: 'disable invite code' }).count(), 1);
   } finally { await browser.close(); await t.app.close(); }

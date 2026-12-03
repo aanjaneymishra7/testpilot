@@ -157,8 +157,8 @@
           item(base + '/domains', 'Domains', 'globe'), item(base + '/keys', 'API keys', 'key-round'), item(base + '/members', 'Members', 'users'), item(base + '/plan', 'Plan', 'gauge'),
         ] : item('/app', 'Organisations', 'building-2', true),
         h('li', { class: 'nav-sep', role: 'presentation' }),
-        item('/app/account', 'Account', 'user-round'),
-        me.user.superAdmin ? item('/app/admin', 'Admin', 'shield') : null)),
+        item('/app/account', 'Account', 'user-round')
+      )),
       h('div', { class: 'side-foot' },
         h('div', { class: 'side-user' }, icon('mail', 'sm'), h('span', { title: me.user.email }, me.user.email)),
         h('div', { class: 'side-actions' }, themeBtn(), h('button', { type: 'button', class: 'secondary sm', id: 'feedback-side', onclick: feedbackDialog }, icon('message-square', 'sm'), 'Feedback'),
@@ -297,133 +297,6 @@
         panel('Change password', 'key-round', null, h('p', { class: 'muted' }, 'Your other devices are logged out when you change it.'), pw)),
       panel('Logged-in devices', 'monitor-smartphone', others, devices),
       panel('Delete account', 'trash-2', null, del));
-  }
-
-  // ---------- SCOPE-12: Super admin ----------
-  const adminHead = (title, sub) => pageHead({ eyebrow: 'Super admin', title, sub });
-  /** A reason box + button; every admin action needs a reason, which goes in the audit log. */
-  function reasonForm(label, url, extra, done, danger) {
-    const f = form([['reason', 'Reason (goes in the audit log)', 'text', { minlength: 5, maxlength: 500, wide: true }]], label, async d => {
-      if (danger && !(await confirmBox(label + '?', d.reason, label, true))) return;
-      await api('POST', url, Object.assign({}, extra || {}, d)); toast(label + ': done'); done();
-    }, { icon: danger ? 'shield-alert' : 'check' });
-    if (danger) f.querySelector('button[type=submit]').classList.add('danger');
-    return f;
-  }
-  async function adminPage() {
-    const o = await api('GET', '/admin/api/overview');
-    await sidebar(null, null);
-    const results = h('div', { id: 'admin-results' });
-    const search = (kind) => form([['q', kind === 'users' ? 'Find a user by email or id' : 'Find an organisation by name or id', 'search', { wide: true }]], 'Search', async d => {
-      const r = await api('GET', '/admin/api/' + kind + '?q=' + encodeURIComponent(d.q));
-      const rows = kind === 'users' ? r.users : r.orgs;
-      fill(results, panel(kind === 'users' ? 'Users' : 'Organisations', kind === 'users' ? 'users' : 'building-2', h('span', { class: 'count muted' }, String(rows.length)),
-        rows.length ? tw(h('table', { id: 'admin-' + kind }, kind === 'users'
-          ? [h('tr', {}, h('th', {}, 'Email'), h('th', {}, 'Joined'), h('th', {}, 'Orgs'), h('th', {}, 'Last seen'), h('th', {}, 'State')),
-             rows.map(u => h('tr', {}, h('td', {}, link('/app/admin/users/' + id(u.id), u.email)), h('td', {}, when(u.created_at)), h('td', {}, String(u.orgs)), h('td', {}, when(u.last_seen)),
-               h('td', {}, u.suspended_at ? h('span', { class: 'tag bad' }, 'Suspended') : u.superAdmin ? h('span', { class: 'tag' }, 'Admin') : u.verified ? 'Active' : 'Unconfirmed')))]
-          : [h('tr', {}, h('th', {}, 'Organisation'), h('th', {}, 'Plan'), h('th', {}, 'Members'), h('th', {}, 'Runs (30 days)'), h('th', {}, 'State')),
-             rows.map(x => h('tr', {}, h('td', {}, link('/app/admin/orgs/' + id(x.id), x.name)), h('td', {}, x.plan), h('td', {}, String(x.members)), h('td', {}, String(x.runs30d)),
-               h('td', {}, x.suspended_at ? h('span', { class: 'tag bad' }, 'Suspended') : 'Active')))])) : h('p', { class: 'muted' }, 'Nothing found.')));
-    }, { icon: 'search' });
-    const stat = (k, v) => h('div', { class: 'stat' }, h('span', { class: 'k' }, k), h('span', { class: 'v' }, String(v ?? 0)));
-    const wait = o.queue.oldest_queued_s == null ? '—' : o.queue.oldest_queued_s < 120 ? o.queue.oldest_queued_s + ' s' : Math.round(o.queue.oldest_queued_s / 60) + ' min';
-    render(adminHead('Admin', 'Everything you open or change here is recorded in the audit log.'),
-      h('div', { class: 'stats', id: 'admin-stats' }, stat('Users', o.users.total), stat('New this week', o.users.new7d), stat('Organisations', o.orgs.total),
-        stat('Runs today', o.runs.last_day), stat('Runs this week', o.runs.last_week), stat('Failed today', o.runs.failed_day)),
-      h('div', { class: 'stats' }, stat('Queued now', o.queue.queued), stat('Running now', o.queue.running), stat('Longest wait', wait),
-        stat('Suspended users', o.users.suspended), stat('Suspended orgs', o.orgs.suspended)),
-      h('div', { class: 'grid-2' }, panel('Users', 'users', null, search('users')), panel('Organisations', 'building-2', null, search('orgs'))),
-      results,
-      h('div', { class: 'grid-2' },
-        panel('Latest feedback', 'message-square', null, o.feedback.length ? h('ul', { class: 'plain-list' }, o.feedback.map(f => h('li', {}, h('strong', {}, f.email), ' · ', when(f.at), f.rating ? ' · ' + f.rating + '/5' : '', h('p', { class: 'pre' }, f.message)))) : h('p', { class: 'muted' }, 'No feedback yet.')),
-        null),
-      await inviteCodesPanel(),
-      h('p', {}, link('/app/admin/audit', 'Open the audit log')));
-  }
-  /** SCOPE-13: make, share and turn off invite codes. */
-  async function inviteCodesPanel() {
-    const box = h('div', { id: 'invite-codes', class: 'stack' });
-    const out = h('div', {});
-    const shareLink = code => location.origin + '/signup?invite=' + encodeURIComponent(code);
-    async function load() {
-      const d = await api('GET', '/admin/api/invite-codes');
-      const mode = d.inviteOnly ? msg('Sign-up is invite-only: people need one of the codes below.', 'ok')
-        : msg('Sign-up is open to everyone. Creating a code makes sign-up invite-only.', 'warn');
-      const toggle = c => c.source !== 'admin' ? h('span', { class: 'muted' }, 'server settings') : h('button', { type: 'button', class: 'sm ' + (c.active ? 'danger' : 'secondary'), onclick: async e => {
-        const btn = e.currentTarget;   // gone after the await below
-        if (c.active && !(await confirmBox('Turn off ' + c.code + '?', 'Nobody can sign up with it any more. Accounts already made keep working.', 'Turn off', true))) return;
-        try { await busy(btn, () => api('POST', '/admin/api/invite-codes/' + encodeURIComponent(c.code) + (c.active ? '/disable' : '/enable'), {})); toast(c.code + (c.active ? ' turned off' : ' turned on')); await load(); }
-        catch (err) { toast(err.message, 'error'); } } }, c.active ? 'Turn off' : 'Turn on');
-      const table = d.codes.length ? tw(h('table', {}, h('tr', {}, h('th', {}, 'Code'), h('th', {}, 'For'), h('th', {}, 'Accounts'), h('th', {}, 'Last used'), h('th', {}, 'State'), h('th', {}, '')),
-        d.codes.map(c => h('tr', { 'data-code': c.code }, h('td', {}, h('code', {}, c.code)), h('td', {}, c.note || '—'), h('td', { class: 'num' }, c.accounts + (c.maxUses ? ' / ' + c.maxUses : '')),
-          h('td', {}, when(c.last_used)), h('td', {}, c.active ? h('span', { class: 'tag ok' }, 'On') : h('span', { class: 'tag bad' }, 'Off')),
-          h('td', { class: 'num' }, c.active ? copyBtn(shareLink(c.code)) : null, ' ', toggle(c)))))) : h('p', { class: 'muted' }, 'No codes yet.');
-      fill(box, mode, table);
-    }
-    const create = form([['note', 'Who is it for', 'text', { maxlength: 200, required: true, placeholder: 'e.g. Rahul, QA group' }],
-      ['maxUses', 'Account limit (empty = no limit)', 'number', { min: 1, max: 100000, step: 1 }],
-      ['code', 'Custom code (empty = random)', 'text', { maxlength: 64, pattern: '[A-Za-z0-9-]{6,64}', placeholder: 'e.g. RAHUL-2026' }]], 'Create code', async d => {
-      const r = await api('POST', '/admin/api/invite-codes', d);
-      const url = shareLink(r.code);
-      fill(out, h('div', { class: 'suggest', id: 'new-invite' }, h('strong', { class: 'row' }, icon('circle-check'), 'Code ', h('code', {}, r.code), ' is ready. Send this link:'),
-        h('p', {}, h('code', {}, url)), h('div', { class: 'row' }, copyBtn(url))));
-      await load();
-    }, { icon: 'ticket', grid: true });
-    await load();
-    return panel('Invite codes', 'ticket', null, h('p', { class: 'muted' }, 'Give someone a code to join the beta. Every change goes in the audit log.'), create, out, box);
-  }
-  async function adminUserPage(userId) {
-    const d = await api('GET', '/admin/api/users/' + id(userId));
-    await sidebar(null, null);
-    const u = d.user, base = '/admin/api/users/' + id(userId);
-    const state = u.suspended_at ? msg('Suspended ' + when(u.suspended_at) + ' by ' + (u.suspended_by || '—') + ': ' + (u.suspended_reason || ''), 'error') : null;
-    const action = u.superAdmin ? h('p', { class: 'muted' }, 'Super admins can\'t be suspended.')
-      : u.suspended_at ? reasonForm('Unsuspend user', base + '/unsuspend', null, () => adminUserPage(userId)) : reasonForm('Suspend user', base + '/suspend', null, () => adminUserPage(userId), true);
-    render(pageHead({ eyebrow: 'Super admin · user', title: u.email, back: { href: '/app/admin', label: 'Admin' } }), state,
-      h('div', { class: 'grid-2' },
-        panel('Details', 'user-round', null, h('dl', { class: 'facts', id: 'admin-user-facts' }, h('dt', {}, 'Joined'), h('dd', {}, when(u.created_at)), h('dt', {}, 'Email confirmed'), h('dd', {}, u.email_verified_at ? when(u.email_verified_at) : 'No'),
-          h('dt', {}, 'Active sessions'), h('dd', {}, String(d.sessions.active)), h('dt', {}, 'Last seen'), h('dd', {}, when(d.sessions.last_seen)), h('dt', {}, 'Invite code'), h('dd', {}, d.betaCode ? d.betaCode.code : '—'))),
-        panel(u.suspended_at ? 'Unsuspend' : 'Suspend', 'shield-alert', null, h('p', { class: 'muted' }, 'Suspending logs them out everywhere and stops them logging in. Their organisations keep working for other members.'), action)),
-      panel('Organisations', 'building-2', null, d.orgs.length ? tw(h('table', { id: 'admin-user-orgs' }, h('tr', {}, h('th', {}, 'Organisation'), h('th', {}, 'Role'), h('th', {}, 'Plan'), h('th', {}, 'State')),
-        d.orgs.map(o => h('tr', {}, h('td', {}, link('/app/admin/orgs/' + id(o.id), o.name)), h('td', {}, o.role), h('td', {}, o.plan), h('td', {}, o.suspended_at ? 'Suspended' : 'Active'))))) : h('p', { class: 'muted' }, 'None.')),
-      panel('Runs they started', 'activity', null, d.runs.length ? tw(h('table', {}, h('tr', {}, h('th', {}, 'When'), h('th', {}, 'Organisation'), h('th', {}, 'Target'), h('th', {}, 'Status')),
-        d.runs.map(r => h('tr', {}, h('td', {}, when(r.created_at)), h('td', {}, r.org_name), h('td', { class: 'mono' }, r.target_url), h('td', {}, statusChip(r.status)))))) : h('p', { class: 'muted' }, 'None.')),
-      panel('Their feedback', 'message-square', null, d.feedback.length ? h('ul', { class: 'plain-list' }, d.feedback.map(f => h('li', {}, when(f.at), f.rating ? ' · ' + f.rating + '/5' : '', h('p', { class: 'pre' }, f.message)))) : h('p', { class: 'muted' }, 'None.')));
-  }
-  async function adminOrgPage(orgId) {
-    const d = await api('GET', '/admin/api/orgs/' + id(orgId));
-    await sidebar(null, null);
-    const o = d.org, base = '/admin/api/orgs/' + id(orgId);
-    const state = o.suspended_at ? msg('Suspended ' + when(o.suspended_at) + ' by ' + (o.suspended_by || '—') + ': ' + (o.suspended_reason || ''), 'error') : null;
-    const sel = h('select', { name: 'plan' }, d.plan.plans.map(p => h('option', { value: p.name, selected: p.name === d.plan.plan || null }, p.name)));
-    const planForm = reasonForm('Change plan', base + '/plan', null, () => adminOrgPage(orgId));
-    planForm.insertBefore(h('label', {}, 'New plan', sel), planForm.firstChild);
-    // the select sits inside the form, so the form helper's FormData sends it as "plan"
-    render(pageHead({ eyebrow: 'Super admin · organisation', title: o.name, back: { href: '/app/admin', label: 'Admin' } }), state,
-      h('div', { class: 'stats' }, h('div', { class: 'stat' }, h('span', { class: 'k' }, 'Plan'), h('span', { class: 'v', id: 'admin-org-plan' }, d.plan.plan)),
-        h('div', { class: 'stat' }, h('span', { class: 'k' }, 'Runs · ' + d.plan.usage.month), h('span', { class: 'v' }, String(d.plan.usage.runs))),
-        h('div', { class: 'stat' }, h('span', { class: 'k' }, 'Projects'), h('span', { class: 'v' }, String(d.projects))),
-        h('div', { class: 'stat' }, h('span', { class: 'k' }, 'Members'), h('span', { class: 'v' }, String(d.members.length)))),
-      h('div', { class: 'grid-2' },
-        panel('Plan', 'gauge', null, planForm),
-        panel(o.suspended_at ? 'Unsuspend' : 'Suspend', 'shield-alert', null, h('p', { class: 'muted' }, 'Suspending blocks its dashboard and API keys, cancels waiting runs and stops new ones (schedules, CI and GitHub included).'),
-          o.suspended_at ? reasonForm('Unsuspend organisation', base + '/unsuspend', null, () => adminOrgPage(orgId)) : reasonForm('Suspend organisation', base + '/suspend', null, () => adminOrgPage(orgId), true))),
-      panel('Members', 'users', null, tw(h('table', { id: 'admin-org-members' }, h('tr', {}, h('th', {}, 'Email'), h('th', {}, 'Role'), h('th', {}, 'Joined')),
-        d.members.map(m => h('tr', {}, h('td', {}, link('/app/admin/users/' + id(m.id), m.email), m.suspended_at ? ' (suspended)' : ''), h('td', {}, m.role), h('td', {}, when(m.joined))))))),
-      panel('Recent runs', 'activity', null, d.runs.length ? tw(h('table', {}, h('tr', {}, h('th', {}, 'When'), h('th', {}, 'Target'), h('th', {}, 'Status')),
-        d.runs.map(r => h('tr', {}, h('td', {}, when(r.created_at)), h('td', { class: 'mono' }, r.target_url), h('td', {}, statusChip(r.status)))))) : h('p', { class: 'muted' }, 'None.')),
-      d.plan.history && d.plan.history.length ? panel('Plan changes', 'clock', null, tw(h('table', {}, h('tr', {}, h('th', {}, 'When'), h('th', {}, 'From'), h('th', {}, 'To'), h('th', {}, 'Reason')),
-        d.plan.history.map(x => h('tr', {}, h('td', {}, when(x.at)), h('td', {}, x.from_plan), h('td', {}, x.to_plan), h('td', {}, x.reason)))))) : null);
-  }
-  async function adminAuditPage() {
-    const d = await api('GET', '/admin/api/audit');
-    await sidebar(null, null);
-    const target = e => e.target_kind === 'user' ? link('/app/admin/users/' + id(e.target_id), 'user') : e.target_kind === 'org' ? link('/app/admin/orgs/' + id(e.target_id), 'organisation') : '—';
-    const detail = e => [e.detail.q !== undefined ? 'search: "' + e.detail.q + '"' : '', e.detail.reason ? 'reason: ' + e.detail.reason : '', e.detail.to ? 'plan → ' + e.detail.to : '', e.detail.code ? 'code: ' + e.detail.code : ''].filter(Boolean).join(' · ');
-    render(pageHead({ eyebrow: 'Super admin', title: 'Audit log', sub: 'Every admin view, search and change, newest first (last 100).', back: { href: '/app/admin', label: 'Admin' } }),
-      panel('Entries', 'scroll-text', null, d.entries.length ? tw(h('table', { id: 'admin-audit' }, h('tr', {}, h('th', {}, 'When'), h('th', {}, 'Admin'), h('th', {}, 'Action'), h('th', {}, 'Target'), h('th', {}, 'Detail')),
-        d.entries.map(e => h('tr', {}, h('td', {}, when(e.at)), h('td', {}, e.admin_email), h('td', {}, e.action.replace(/_/g, ' ')), h('td', {}, target(e)), h('td', {}, detail(e)))))) : h('p', { class: 'muted' }, 'Nothing yet.')));
   }
 
   /** Org pages: fills the sidebar for this org and returns the page header (org name as eyebrow). */
@@ -1116,10 +989,6 @@
       let m;
       if (p === '/app') return await orgsPage();
       if (p === '/app/account') return await accountPage();
-      if (p === '/app/admin') return await adminPage();
-      if (p === '/app/admin/audit') return await adminAuditPage();
-      if ((m = p.match(/^\/app\/admin\/users\/([0-9a-f-]{36})$/))) return await adminUserPage(m[1]);
-      if ((m = p.match(/^\/app\/admin\/orgs\/([0-9a-f-]{36})$/))) return await adminOrgPage(m[1]);
       if ((m = p.match(/^\/app\/orgs\/([0-9a-f-]{36})$/))) return await runsPage(m[1]);
       if ((m = p.match(/^\/app\/orgs\/([0-9a-f-]{36})\/runs\/([0-9a-f-]{36})$/))) return await runPage(m[1], m[2]);
       if ((m = p.match(/^\/app\/orgs\/([0-9a-f-]{36})\/members$/))) return await membersPage(m[1]);
