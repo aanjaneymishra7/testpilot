@@ -21,7 +21,7 @@ test('E2E in Chrome: the separate admin console: login with code, one-time passw
     // Ann (a customer): no Admin link; the console sends her to the admin login; the old URL redirects there too
     const ca = await browser.newContext(); const [n, v] = ann.cookie.split('='); await ca.addCookies([{ name: n, value: v, url: base }]);
     const pa = await ca.newPage();
-    await pa.goto(base + '/app'); await pa.getByRole('link', { name: 'Account' }).waitFor();
+    await pa.goto(base + '/app'); await pa.getByRole('link', { name: 'Settings' }).waitFor();
     assert.equal(await pa.getByRole('link', { name: 'Admin', exact: true }).count(), 0);
     await pa.goto(base + '/app/admin/users/' + ann.id); await pa.waitForURL(/\/admin\/login/);
     await pa.getByRole('heading', { name: 'Admin log in' }).waitFor();
@@ -124,7 +124,7 @@ test('E2E in Chrome: Account page shows details and devices, changes the passwor
     await t.as(zoe).post('/orgs', { name: 'Zoe Solo' });
     const c = await browser.newContext(); const [n, v] = zoe.cookie.split('='); await c.addCookies([{ name: n, value: v, url: base }]);
     const p = await c.newPage();
-    await p.goto(base + '/app'); await p.getByRole('link', { name: 'Account' }).click();
+    await p.goto(base + '/app'); await p.getByRole('link', { name: 'Settings' }).click();
     await p.locator('#acc-email', { hasText: 'zoe@x.io' }).waitFor();
     assert.equal(await p.locator('#devices tr').count(), 3, 'header + 2 devices');
     await p.getByText('This device').waitFor();
