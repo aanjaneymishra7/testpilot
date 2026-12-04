@@ -16,7 +16,7 @@ export const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img
 
 const PAGES = ['/login', '/signup', '/forgot-password', '/reset-password', '/verify-email', '/accept-invite',
   '/app', '/app/orgs/:orgId', '/app/orgs/:orgId/runs/:runId', '/app/orgs/:orgId/members', '/app/orgs/:orgId/keys', '/app/orgs/:orgId/domains', '/app/orgs/:orgId/api', '/app/orgs/:orgId/projects', '/app/orgs/:orgId/projects/:projectId', '/app/orgs/:orgId/plan',
-  '/app/account'];
+  '/app/account', '/app/settings'];
 
 /** The page shell; the admin console (SCOPE-14) uses the same one with admin.js instead of app.js. */
 export const shellFor = (script: 'app.js' | 'admin.js', title = 'TestPilot', home = '/app') => `<!doctype html>
