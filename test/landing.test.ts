@@ -22,9 +22,17 @@ test('landing page: sign-up and log-in go to the app, the invite form goes to th
     if (/^(https:\/\/fonts\.)|^mailto:|^\/$/.test(href)) continue;
     assert.match(href, /^https:\/\/(app\.testpilot\.ai\.id\/(signup|login)|docs\.google\.com\/forms\/)/, `unexpected link ${href}`);
   }
-  assert.match(page, /<form action="https:\/\/docs\.google\.com\/forms\/d\/e\/[^"]+\/viewform"/);
+  assert.match(page, /<form (id="join" )?action="https:\/\/docs\.google\.com\/forms\/d\/e\/[^"]+\/viewform"/);
   assert.match(page, /<input id="site" name="entry\.1784148138" type="url" required/);
   assert.ok((page.match(/https:\/\/app\.testpilot\.ai\.id\/signup/g) || []).length >= 3);
+});
+
+test('landing page: the header "Join the beta" button goes to the invite form on the page, not to sign-up', () => {
+  const btn = /<a href="([^"]+)"[^>]*>Join the beta<\/a>/.exec(page);
+  assert.ok(btn, 'the header button exists');
+  assert.equal(btn![1], '#join');
+  assert.match(page, /<form id="join" action="https:\/\/docs\.google\.com\/forms\//, 'the anchor is the invite form');
+  assert.match(page, /getElementById\('site'\)[^]*focus\(/, 'the website box gets the cursor');
 });
 
 test('Caddy: the landing block is valid, serves the landing folder on the domain and www, and leaves the app block alone', { skip: spawnSync('caddy', ['version']).status !== 0 && 'caddy not installed' }, () => {
