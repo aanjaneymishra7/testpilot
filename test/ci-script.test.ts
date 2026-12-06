@@ -30,8 +30,9 @@ test('exit codes: pass/no-baseline 0, regressions 1, error / bad input 2; previe
       const codes = [];
       for (let k = 0; k < 4; k++) codes.push((await runCli(env, ['--project', pid, ...(k === 0 ? ['--url', 'https://pr-1.preview.test/'] : [])])).code);
       assert.deepEqual(codes, [0, 1, 2, 0]);
-      const first = (await t.db.query(`select target_url from runs order by created_at limit 1`)).rows[0];
-      assert.equal(first.target_url, 'https://pr-1.preview.test/');
+      // the test clock is frozen, so all four runs share created_at: check by content, not by order
+      const urls = (await t.db.query(`select target_url, count(*)::int n from runs group by 1 order by 1`)).rows.map((r: any) => [r.target_url, r.n]);
+      assert.deepEqual(urls, [['https://pr-1.preview.test/', 1], ['https://shop.test/', 3]], 'only the run given --url tested the preview');
     } finally { clearInterval(timer); }
     assert.equal((await runCli({}, ['--project', pid])).code, 2);
     assert.equal((await runCli(env, ['--project', 'nope'])).code, 2);

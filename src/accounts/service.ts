@@ -60,6 +60,8 @@ const MAX_DEVICES_PER_USER = 20;
 export class Accounts {
   private pending = new Set<Promise<unknown>>();
   constructor(private db: Db, private mailer: Mailer, private o: AccountsOptions) {}
+  /** SCOPE-15: the settings store shares the accounts database. */
+  get database(): Db { return this.db; }
   private now() { return this.o.now?.() ?? new Date(); }
 
   /** Waits for background emails (tests, graceful shutdown). */
@@ -233,10 +235,12 @@ export class Accounts {
 
   // ---------- password reset ----------
   /** Always the same answer. Sends at most 3 reset emails per hour per address. */
-  async forgotPassword(rawEmail: unknown): Promise<void> {
-    const email = normalizeEmail(rawEmail); if (!email) return;
+  /** Returns what happened, for the logged-in Settings page; the public route never reveals it. */
+  async forgotPassword(rawEmail: unknown): Promise<'sent' | 'limited' | 'none'> {
+    const email = normalizeEmail(rawEmail); if (!email) return 'none';
     const u = (await this.db.query(`SELECT id FROM users WHERE email = $1`, [email])).rows[0];
-    if (!u || !(await this.take('reset_mail', email))) return;
+    if (!u) return 'none';
+    if (!(await this.take('reset_mail', email))) return 'limited';
     const t = newToken();
     await withTx(this.db, async tx => {
       await tx.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [u.id]);          // concurrent requests: one live link at a time
@@ -244,6 +248,7 @@ export class Accounts {
       await tx.query(`INSERT INTO auth_tokens (token_hash, user_id, purpose, expires_at) VALUES ($1, $2, 'reset_password', $3)`, [t.hash, u.id, new Date(this.now().getTime() + 3_600_000)]);
     });
     this.mail(email, 'Reset your TestPilot password', `Reset your password (link valid 1 hour, works once):\n${this.o.appUrl}/reset-password?token=${t.token}\n\nIf you didn't ask for this, ignore this email: your password stays the same.`);
+    return 'sent';
   }
 
   /** SCOPE-14: an admin sends the normal reset link (no per-address limit; the admin action is audited). Returns the email. */

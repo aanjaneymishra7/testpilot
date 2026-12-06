@@ -339,10 +339,21 @@ dialog.modal .row { justify-content: flex-end; margin-top: var(--s4); }
 @keyframes spin { to { transform: rotate(360deg); } }
 .theme-btn svg.i { transition: transform 400ms var(--ease-back); }
 .theme-btn:hover svg.i { transform: rotate(-25deg); }
+/* SCOPE-15: Settings > Motion. "Match my device" follows the OS; "Reduce" and "Full" override it. */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
-  .enter > * { animation-delay: 0ms !important; }
+  html:not([data-motion=full]) *, html:not([data-motion=full]) *::before, html:not([data-motion=full]) *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
+  html:not([data-motion=full]) .enter > * { animation-delay: 0ms !important; }
 }
+html[data-motion=reduce] *, html[data-motion=reduce] *::before, html[data-motion=reduce] *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
+html[data-motion=reduce] .enter > * { animation-delay: 0ms !important; }
+.choice-row { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s5); align-items: end; }
+.choice-row label { min-width: 12rem; }
+.choice-row label[hidden] { display: none; }
+.preview { font-variant-numeric: tabular-nums; }
+.section-title { margin: var(--s6) 0 var(--s4); scroll-margin-top: var(--s5); }
+.field-note { display: block; font-size: 13px; font-weight: 400; margin-top: 4px; min-height: 0; }
+.field-note:empty { display: none; }
+.reset-hint { margin-top: var(--s5); }
 
 /* ---------- responsive ---------- */
 @media (max-width: 1080px) {

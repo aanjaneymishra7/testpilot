@@ -6,6 +6,7 @@
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { UserSettings } from './settings.js';
 import type { Accounts, SessionInfo } from './service.js';
 
 export interface AuthRouteOptions { appUrl: string; secureCookies: boolean; sessionDays?: number; }
@@ -69,7 +70,8 @@ export async function authRoutes(app: FastifyInstance, accounts: Accounts, o: Au
     if (!r.success) { reply.code(400).send({ error: 'bad_request' }); return undefined; }
     return r.data;
   };
-  const me = (s: SessionInfo) => ({ user: { id: s.userId, email: s.email }, csrfToken: s.csrfToken });
+  const userSettings = new UserSettings(accounts.database);
+  const me = async (s: SessionInfo) => ({ settings: await userSettings.get(s.userId), user: { id: s.userId, email: s.email }, csrfToken: s.csrfToken });
 
   // Login/signup/reset don't need a CSRF token even if an old cookie is present (they create or replace sessions).
   const noCsrf = { config: { csrf: false } };

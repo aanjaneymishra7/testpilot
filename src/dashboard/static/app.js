@@ -27,8 +27,24 @@
   // same-site paths, plus exactly one external kind: axe-core's rule help pages (Phase 7 "How to fix")
   function safeHref(v) { const s = String(v); return /^\/(?!\/)[A-Za-z0-9/_\-.?=&%]*$/.test(s) || /^https:\/\/dequeuniversity\.com\/rules\/axe\/[0-9.]{1,10}\/[a-z0-9-]{1,60}$/.test(s) ? s : '#'; }
   const id = v => (UUID.test(String(v)) ? String(v) : '00000000-0000-0000-0000-000000000000');
-  const when = v => (v ? new Date(v).toLocaleString() : '—');
-  const ago = v => { if (!v) return '—'; const s = (Date.now() - new Date(v).getTime()) / 1000; if (s < 60) return 'just now'; if (s < 3600) return Math.round(s / 60) + ' min ago'; if (s < 86400) return Math.round(s / 3600) + ' h ago'; return new Date(v).toLocaleDateString(); };
+  // SCOPE-15: every date and time follows the person's Date & time settings (time zone, clock, date style).
+  const prefs = () => (me && me.settings) || {};
+  const DATE_FORMS = { dmy: ['en-GB', { day: '2-digit', month: 'short', year: 'numeric' }], mdy: ['en-US', { month: 'short', day: '2-digit', year: 'numeric' }], ymd: ['en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }] };
+  function fmt(v, withTime, p) {
+    p = p || prefs();
+    const d = new Date(v), tz = p.timeZone && p.timeZone !== 'auto' ? { timeZone: p.timeZone } : {};
+    try {
+      const [loc, dOpts] = DATE_FORMS[p.dateStyle] || [undefined, { dateStyle: 'medium' }];
+      const date = new Intl.DateTimeFormat(loc, Object.assign({}, dOpts, tz)).format(d);
+      if (!withTime) return date;
+      const hc = p.clock === '12' ? { hour12: true } : p.clock === '24' ? { hourCycle: 'h23' } : {};
+      const tLoc = p.clock === '12' ? 'en-US' : p.dateStyle && p.dateStyle !== 'auto' ? 'en-GB' : undefined;   // 12-hour: "10:12 PM"
+      return date + ', ' + new Intl.DateTimeFormat(tLoc, Object.assign({ hour: 'numeric', minute: '2-digit' }, hc, tz)).format(d);
+    } catch { return withTime ? d.toLocaleString() : d.toLocaleDateString(); }
+  }
+  const when = v => (v ? fmt(v, true) : '—');
+  const day = v => (v ? fmt(v, false) : '—');
+  const ago = v => { if (!v) return '—'; const s = (Date.now() - new Date(v).getTime()) / 1000; if (s < 60) return 'just now'; if (s < 3600) return Math.round(s / 60) + ' min ago'; if (s < 86400) return Math.round(s / 3600) + ' h ago'; return day(v); };
   /** Fills an element: lists flattened, empty parts skipped, strings as text. Use for EVERY replaceChildren with mixed parts. */
   function fill(el, ...nodes) { el.replaceChildren(...nodes.flat(Infinity).filter(n => n !== null && n !== undefined && n !== false).map(n => n instanceof Node ? n : document.createTextNode(String(n)))); }
 
@@ -106,7 +122,7 @@
     if (!r.ok) { const e = new Error((data && (data.message || data.error)) || ('Request failed (' + r.status + ')')); e.status = r.status; throw e; }
     return data;
   }
-  async function loadMe() { try { me = await api('GET', '/auth/me'); } catch { me = null; } }
+  async function loadMe() { try { me = await api('GET', '/auth/me'); applyPrefs(); } catch { me = null; } }
   function go(path) { history.pushState(null, '', safeHref(path)); route(true); }
   document.addEventListener('click', e => {
     const a = e.target.closest && e.target.closest('a[data-nav]');
@@ -118,13 +134,32 @@
 
   // ---------- theme + mobile navigation ----------
   const theme = () => document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+  const darkMq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+  /** SCOPE-15: apply theme (light / dark / match my device) and motion (match / reduce / full) from the settings. */
+  function applyPrefs(p) {
+    p = p || prefs();
+    const pref = p.theme === 'light' || p.theme === 'dark' ? p.theme : 'system';
+    const t = pref === 'system' ? (darkMq && darkMq.matches ? 'dark' : 'light') : pref;
+    document.documentElement.setAttribute('data-theme', t);
+    try { localStorage.setItem('tp-theme', pref); } catch { /* storage blocked: applied for this page only */ }
+    if (p.motion === 'reduce' || p.motion === 'full') document.documentElement.setAttribute('data-motion', p.motion);
+    else document.documentElement.removeAttribute('data-motion');
+    document.querySelectorAll('.theme-btn').forEach(x => { x.replaceChildren(icon(t === 'dark' ? 'sun' : 'moon')); x.setAttribute('aria-label', t === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'); });
+  }
+  if (darkMq && darkMq.addEventListener) darkMq.addEventListener('change', () => { if ((prefs().theme || 'system') === 'system') applyPrefs(); });
+  async function saveSettings(patch) {
+    const s2 = await api('PATCH', '/account/settings', patch);
+    if (me) me.settings = s2;
+    applyPrefs(s2);
+    return s2;
+  }
   function themeBtn() {
     const b = h('button', { type: 'button', class: 'icon-btn theme-btn secondary', 'aria-label': theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', title: 'Toggle theme' }, icon(theme() === 'dark' ? 'sun' : 'moon'));
     b.addEventListener('click', () => {
       const t = theme() === 'dark' ? 'light' : 'dark';
-      document.documentElement.setAttribute('data-theme', t);
-      try { localStorage.setItem('tp-theme', t); } catch { /* storage blocked: theme lasts for this page only */ }
-      document.querySelectorAll('.theme-btn').forEach(x => { x.replaceChildren(icon(t === 'dark' ? 'sun' : 'moon')); x.setAttribute('aria-label', t === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'); });
+      if (me) { me.settings = Object.assign({}, prefs(), { theme: t }); saveSettings({ theme: t }).catch(() => {}); }   // logged in: saved to the account
+      applyPrefs(Object.assign({}, prefs(), { theme: t }));
+      const sel = document.getElementById('set-theme'); if (sel) sel.value = t;
     });
     return b;
   }
@@ -157,7 +192,7 @@
           item(base + '/domains', 'Domains', 'globe'), item(base + '/keys', 'API keys', 'key-round'), item(base + '/members', 'Members', 'users'), item(base + '/plan', 'Plan', 'gauge'),
         ] : item('/app', 'Organisations', 'building-2', true),
         h('li', { class: 'nav-sep', role: 'presentation' }),
-        item('/app/account', 'Account', 'user-round')
+        item('/app/settings', 'Settings', 'user-round')
       )),
       h('div', { class: 'side-foot' },
         h('div', { class: 'side-user' }, icon('mail', 'sm'), h('span', { title: me.user.email }, me.user.email)),
@@ -224,7 +259,9 @@
     '/login': () => authLayout('Log in', 'Welcome back.', form([['email', 'Email', 'email', { autocomplete: 'username' }], ['password', 'Password', 'password', { autocomplete: 'current-password' }]], 'Log in', async d => {
       me = await api('POST', '/auth/login', d); const next = qs('next');
       if (/^\/github\/setup\?[A-Za-z0-9_\-=&%]*$/.test(next)) { location.assign(next); return; }   // a server page, not a dashboard one
-      go(next.startsWith('/') ? next : '/app');
+      applyPrefs();
+      const st = me.settings || {};
+      go(next.startsWith('/') ? next : st.startOrg ? '/app/orgs/' + id(st.startOrg) + (st.startView === 'projects' ? '/projects' : '') : '/app');   // SCOPE-15 start page
     }), h('p', { class: 'alt' }, link('/forgot-password', 'Forgot password?'), link('/signup', 'Create an account'))),
     '/signup': async () => {
       // Private beta: an invite code field, pre-filled from a shared link (/signup?invite=CODE).
@@ -272,13 +309,42 @@
   }
   // ---------- SCOPE-12: Account ----------
   const dangerForm = f => { f.querySelector('button[type=submit]').classList.add('danger'); return f; };
-  async function accountPage() {
-    const a = await api('GET', '/account');
+  // ---------- SCOPE-15: Settings (appearance, date & time, start page) + the account sections ----------
+  async function settingsPage() {
+    const [a, st] = await Promise.all([api('GET', '/account'), api('GET', '/account/settings')]);
+    me.settings = st;
     await sidebar(null, null);
+    const select = (idAttr, label, key, options, hint) => {
+      const sel = h('select', { id: idAttr, name: key }, options.map(([v, t]) => h('option', { value: v, selected: String(st[key] ?? '') === v || null }, t)));
+      const note = h('span', { class: 'field-note muted', role: 'status', 'aria-live': 'polite' });
+      sel.addEventListener('change', async () => {
+        sel.disabled = true;
+        try {
+          const v = sel.value === '' && key === 'startOrg' ? null : sel.value;
+          Object.assign(st, await saveSettings({ [key]: v }));
+          note.textContent = 'Saved'; setTimeout(() => { note.textContent = ''; }, 2000);
+          if (key === 'startOrg') startView.hidden = !st.startOrg;
+          showPreview();
+        } catch (e) { note.textContent = e.message; sel.value = String(st[key] ?? ''); }
+        finally { sel.disabled = false; }
+      });
+      return h('label', {}, label, sel, hint ? h('span', { class: 'field-note muted' }, hint) : null, note);
+    };
+    // Browsers still list some zones under old names (Asia/Calcutta); show the current ones people look for.
+    const RENAMED = { 'Asia/Calcutta': 'Asia/Kolkata', 'Asia/Saigon': 'Asia/Ho_Chi_Minh', 'Asia/Katmandu': 'Asia/Kathmandu', 'Asia/Rangoon': 'Asia/Yangon',
+      'Europe/Kiev': 'Europe/Kyiv', 'Asia/Dacca': 'Asia/Dhaka', 'Asia/Thimbu': 'Asia/Thimphu', 'Atlantic/Faeroe': 'Atlantic/Faroe', 'America/Godthab': 'America/Nuuk' };
+    let zones = []; try { zones = [...new Set(Intl.supportedValuesOf('timeZone').map(z => RENAMED[z] || z))].sort(); } catch { /* old browser: Automatic only, plus the saved zone */ }
+    if (st.timeZone !== 'auto' && !zones.includes(st.timeZone)) zones.unshift(st.timeZone);
+    const deviceZone = (() => { try { const z = Intl.DateTimeFormat().resolvedOptions().timeZone; return RENAMED[z] || z; } catch { return ''; } })();
+    const preview = h('strong', { class: 'preview', id: 'time-preview' });
+    const showPreview = () => { preview.textContent = when(new Date()); };
+    showPreview();
+    const startView = select('set-start-view', 'Open', 'startView', [['runs', 'Its runs'], ['projects', 'Its projects']]);
+    startView.hidden = !st.startOrg;
     const devices = tw(h('table', { id: 'devices' }, h('tr', {}, h('th', {}, 'Device'), h('th', {}, 'Logged in'), h('th', {}, 'Last active'), h('th', {}, h('span', { class: 'sr-only' }, 'Action'))),
       a.sessions.map((x, i) => h('tr', {}, h('td', {}, x.current ? h('strong', {}, 'This device') : 'Device ' + (i + 1)), h('td', {}, when(x.createdAt)), h('td', {}, when(x.lastSeenAt)),
-        h('td', {}, x.current ? '' : h('button', { type: 'button', class: 'secondary sm', onclick: async e => { await busy(e.currentTarget, () => api('POST', '/account/sessions/' + encodeURIComponent(x.id) + '/logout', {})); toast('Logged out that device'); accountPage(); } }, icon('log-out', 'sm'), 'Log out'))))));
-    const others = a.sessions.length > 1 ? h('button', { type: 'button', class: 'secondary', onclick: async e => { const r = await busy(e.currentTarget, () => api('POST', '/account/logout-others', {})); toast(r.message); accountPage(); } }, 'Log out all other devices') : null;
+        h('td', {}, x.current ? '' : h('button', { type: 'button', class: 'secondary sm', onclick: async e => { await busy(e.currentTarget, () => api('POST', '/account/sessions/' + encodeURIComponent(x.id) + '/logout', {})); toast('Logged out that device'); settingsPage(); } }, icon('log-out', 'sm'), 'Log out'))))));
+    const others = a.sessions.length > 1 ? h('button', { type: 'button', class: 'secondary', onclick: async e => { const r = await busy(e.currentTarget, () => api('POST', '/account/logout-others', {})); toast(r.message); settingsPage(); } }, 'Log out all other devices') : null;
     const pw = form([['currentPassword', 'Current password', 'password', { autocomplete: 'current-password' }], ['newPassword', 'New password (10+ characters)', 'password', { autocomplete: 'new-password' }]], 'Change password',
       async d => (await api('POST', '/account/password', d)).message, { icon: 'key-round' });
     const del = a.deletion.blockedBy.length
@@ -289,14 +355,34 @@
             if (!(await confirmBox('Delete your account?', 'This can\'t be undone.', 'Delete account', true))) return;
             await api('POST', '/account/delete', d); me = null; orgsCache = null; go('/login');
           }, { icon: 'trash-2' })));
-    render(pageHead({ eyebrow: 'Account', title: 'Your account', sub: a.email }),
-      h('div', { class: 'grid-2' },
+    const resetLink = h('button', { type: 'button', class: 'secondary', id: 'reset-link', onclick: async e => {
+      try { const r = await busy(e.currentTarget, () => api('POST', '/account/password-reset-link', {})); toast(r.message); } catch (err) { toast(err.message, 'error'); } } }, icon('mail', 'sm'), 'Email me a reset link');
+    const everywhere = h('button', { type: 'button', class: 'secondary danger', id: 'logout-everywhere', onclick: async e => {
+      const btn = e.currentTarget;   // read before awaiting: the event's currentTarget is cleared afterwards
+      if (!(await confirmBox('Log out everywhere?', 'Every device is logged out, including this one.', 'Log out everywhere', true))) return;
+      await busy(btn, () => api('POST', '/auth/logout-all', {})); me = null; orgsCache = null; go('/login'); } }, icon('log-out', 'sm'), 'Log out everywhere');
+    render(pageHead({ eyebrow: 'Settings', title: 'Settings', sub: 'Saved to your account, so they follow you to every device.' }),
+      h('div', { class: 'stack' }, panel('Appearance', 'palette', null, h('div', { class: 'choice-row' },
+        select('set-theme', 'Theme', 'theme', [['system', 'Match my device'], ['light', 'Light'], ['dark', 'Dark']]),
+        select('set-motion', 'Motion', 'motion', [['system', 'Match my device'], ['reduce', 'Reduce motion'], ['full', 'Full motion']]))),
+      panel('Date & time', 'clock', null, h('div', { class: 'choice-row' },
+          select('set-zone', 'Time zone', 'timeZone', [['auto', 'Automatic' + (deviceZone ? ' (' + deviceZone + ')' : '')], ...zones.map(z => [z, z.replace(/_/g, ' ')])]),
+          select('set-clock', 'Clock', 'clock', [['auto', 'Automatic'], ['12', '12-hour (2:30 PM)'], ['24', '24-hour (14:30)']]),
+          select('set-date', 'Date style', 'dateStyle', [['auto', 'Automatic'], ['dmy', '04 Dec 2026'], ['mdy', 'Dec 04, 2026'], ['ymd', '2026-12-04']])),
+        h('p', { class: 'muted' }, 'Run times will look like this: ', preview)),
+      panel('Start page', 'layers', null, h('p', { class: 'muted' }, 'Where TestPilot opens after you log in. A link you followed to log in still takes you to that page.'),
+        h('div', { class: 'choice-row' },
+          select('set-start-org', 'After logging in, open', 'startOrg', [['', 'My organisations list'], ...a.orgs.map(o => [o.id, o.name])]), startView))),
+      h('h2', { class: 'section-title', id: 'account' }, 'Account'),
+      h('div', { class: 'stack' }, h('div', { class: 'grid-2' },
         panel('Details', 'user-round', null, h('dl', { class: 'facts' }, h('dt', {}, 'Email'), h('dd', { id: 'acc-email' }, a.email), h('dt', {}, 'Email confirmed'), h('dd', {}, a.emailVerified ? 'Yes' : 'No'), h('dt', {}, 'Member since'), h('dd', {}, when(a.createdAt))),
           a.orgs.length ? tw(h('table', { id: 'acc-orgs' }, h('tr', {}, h('th', {}, 'Organisation'), h('th', {}, 'Your role'), h('th', {}, 'Members')),
             a.orgs.map(o => h('tr', {}, h('td', {}, link('/app/orgs/' + id(o.id), o.name)), h('td', {}, o.role), h('td', {}, String(o.members)))))) : h('p', { class: 'muted' }, 'You are not in any organisation yet.')),
-        panel('Change password', 'key-round', null, h('p', { class: 'muted' }, 'Your other devices are logged out when you change it.'), pw)),
-      panel('Logged-in devices', 'monitor-smartphone', others, devices),
-      panel('Delete account', 'trash-2', null, del));
+        panel('Change password', 'key-round', null, h('p', { class: 'muted' }, 'Your other devices are logged out when you change it.'), pw,
+          h('p', { class: 'muted reset-hint' }, 'Forgot your current password? We can email you a link to set a new one.'), resetLink)),
+      panel('Logged-in devices', 'monitor-smartphone', h('div', { class: 'row' }, others, everywhere), devices),
+      panel('Delete account', 'trash-2', null, del)));
+    if (location.hash === '#account') { const t = document.getElementById('account'); if (t) t.scrollIntoView(); }
   }
 
   /** Org pages: fills the sidebar for this org and returns the page header (org name as eyebrow). */
@@ -578,7 +664,7 @@
     const bar = n => { const b = h('span'); b.style.setProperty('--w', Math.round(100 * (n || 0) / max) + '%'); return h('div', { class: 'bar', role: 'img', 'aria-label': (n || 0) + ' issues' }, b); };
     return h('section', { class: 'panel', id: 'a11y-trend' }, h('div', { class: 'panel-head' }, h('h2', {}, icon('accessibility'), 'Accessibility trend')),
       tw(h('table', {}, h('tr', {}, h('th', {}, 'Run'), h('th', { class: 'num' }, 'Issues'), h('th', { class: 'num' }, 'New'), h('th', { class: 'num' }, 'Fixed'), h('th', {}, '')),
-        t.runs.map(x => h('tr', {}, h('td', {}, link('/app/orgs/' + id(orgId) + '/runs/' + id(x.id), new Date(x.created_at).toLocaleString())), h('td', { class: 'num' }, String(x.count ?? '?')),
+        t.runs.map(x => h('tr', {}, h('td', {}, link('/app/orgs/' + id(orgId) + '/runs/' + id(x.id), when(x.created_at))), h('td', { class: 'num' }, String(x.count ?? '?')),
           h('td', { class: 'num' }, String(x.new)), h('td', { class: 'num' }, String(x.fixed)), h('td', {}, bar(x.count)))))));
   }
   /** Phase 8 (part): plan, limits, this month's usage; history for owners. No payments yet: changes go through support. */
@@ -842,7 +928,7 @@
     const scopeText = { finding: 'this finding', page: 'on this page', everywhere: 'everywhere' };
     return panel('Mute rules (' + rules.length + ')', 'bell-off', null, rules.length ? tw(h('table', { id: 'mutes-table' }, h('tbody', {}, rules.map(m => h('tr', {},
       h('td', {}, h('code', {}, m.type), ' ', scopeText[m.scope], m.path ? h('span', { class: 'url' }, ' ' + m.path) : null),
-      h('td', {}, m.reason), h('td', { class: 'muted' }, m.expires_at ? 'until ' + new Date(m.expires_at).toLocaleDateString() + (new Date(m.expires_at) < new Date() ? ' (expired)' : '') : 'no expiry'),
+      h('td', {}, m.reason), h('td', { class: 'muted' }, m.expires_at ? 'until ' + day(m.expires_at) + (new Date(m.expires_at) < new Date() ? ' (expired)' : '') : 'no expiry'),
       h('td', { class: 'num' }, h('button', { type: 'button', class: 'link danger', onclick: async () => { if (await confirmBox('Remove mute rule?', 'Matching findings will count again in future runs.', 'Remove', true)) { await api('DELETE', base + '/mutes/' + id(m.id)); toast('Mute rule removed'); refresh(); } } }, 'Remove'))))))) 
       : h('p', { class: 'muted' }, 'No mute rules. Use "Mute" on a finding in a run of this project.'));
   }
@@ -859,7 +945,7 @@
     const freq = h('select', { 'aria-label': 'Check every' }, [['60', '1 min'], ['300', '5 min'], ['900', '15 min'], ['3600', '1 hour']].map(([v, t]) => h('option', { value: v, selected: v === '300' ? '' : null }, t)));
     const badgeBox = h('div', {});
     return panel('Always on', 'activity', null, h('div', { class: 'stack' },
-      h('label', {}, 'Run this project automatically ', every), sch.schedule ? h('p', { class: 'muted' }, 'Next run: ' + new Date(sch.schedule.next_at).toLocaleString() + (sch.schedule.last_error ? ' · last attempt failed: ' + sch.schedule.last_error : '')) : null,
+      h('label', {}, 'Run this project automatically ', every), sch.schedule ? h('p', { class: 'muted' }, 'Next run: ' + when(sch.schedule.next_at) + (sch.schedule.last_error ? ' · last attempt failed: ' + sch.schedule.last_error : '')) : null,
       h('h3', {}, 'Alerts'), h('p', { class: 'muted' }, 'You get one message when tests or a page check start failing, and one when they pass again.'),
       al.channels.length ? tw(h('table', { id: 'alerts-table' }, h('tbody', {}, al.channels.map(c => h('tr', {}, h('td', {}, c.kind), h('td', {}, c.label),
         h('td', { class: 'num' }, h('button', { type: 'button', class: 'link', onclick: async () => { try { await api('POST', base + '/alerts/' + id(c.id) + '/test'); toast('Test alert queued'); } catch (e) { err(e); } } }, 'Send test'), ' ',
@@ -917,7 +1003,7 @@
     const name = h('input', { id: 'runner-name', placeholder: 'office-network', maxlength: '60' });
     return panel('Self-hosted runners', 'server', null, h('div', { class: 'stack' },
       h('p', { class: 'muted' }, 'A runner tests sites inside your own network. Run it there with: TESTPILOT_URL=' + location.origin + ' TESTPILOT_RUNNER_TOKEN=… npm run runner'),
-      runners.length ? tw(h('table', {}, h('tbody', {}, runners.map(r => h('tr', {}, h('td', {}, h('strong', {}, r.name)), h('td', { class: 'muted' }, r.last_seen ? 'last seen ' + new Date(r.last_seen).toLocaleString() : 'never connected'),
+      runners.length ? tw(h('table', {}, h('tbody', {}, runners.map(r => h('tr', {}, h('td', {}, h('strong', {}, r.name)), h('td', { class: 'muted' }, r.last_seen ? 'last seen ' + when(r.last_seen) : 'never connected'),
         h('td', { class: 'num' }, h('button', { type: 'button', class: 'link danger', onclick: async () => { if (await confirmBox('Remove runner?', 'Its token stops working at once.', 'Remove', true)) { await api('DELETE', base + '/' + id(r.id)); membersPage(orgId); } } }, 'Remove'))))))) : null,
       h('div', { class: 'row' }, name, h('button', { type: 'button', class: 'secondary', id: 'add-runner', onclick: async () => { try { const r = await api('POST', base, { name: name.value });
         fill(out, msg('Copy this token now, it is shown once:', 'warn'), h('pre', { class: 'mono' }, r.token), copyBtn(r.token)); } catch (e) { fill(out, msg(e.message, 'error')); } } }, icon('plus', 'sm'), 'Add runner')), out));
@@ -961,7 +1047,7 @@
       h('p', { class: 'url' }, p.config.url),
       h('div', { class: 'stack' },
         h('div', { class: 'grid-2' },
-          panel('Recent runs', 'activity', null, p.runs.length ? tw(h('table', {}, h('tbody', {}, p.runs.map(r => h('tr', {}, h('td', {}, runLink(orgId, r, new Date(r.created_at).toLocaleString())), h('td', {}, statusChip(r.status)),
+          panel('Recent runs', 'activity', null, p.runs.length ? tw(h('table', {}, h('tbody', {}, p.runs.map(r => h('tr', {}, h('td', {}, runLink(orgId, r, when(r.created_at))), h('td', {}, statusChip(r.status)),
             h('td', {}, r.verdict ? h('span', { class: 'tag ' + (r.verdict === 'pass' ? 'ok' : r.verdict === 'regressions' ? 'warn' : '') }, r.verdict) : '—')))))) : empty('activity', 'No runs yet', 'Press Run now to take the first baseline.')),
           await a11yTrend(orgId, p.id, base) || panel('Accessibility trend', 'accessibility', null, h('p', { class: 'muted' }, p.config.a11y ? 'The trend appears after the first run.' : 'Accessibility checks are off for this project.'))),
         await testsPanel(orgId, p, base, () => projectPage(orgId, p.id)),
@@ -988,7 +1074,8 @@
       if (!me) { location.replace('/login?next=' + encodeURIComponent(p)); return; }
       let m;
       if (p === '/app') return await orgsPage();
-      if (p === '/app/account') return await accountPage();
+      if (p === '/app/account') { history.replaceState(null, '', '/app/settings#account'); return await settingsPage(); }
+      if (p === '/app/settings') return await settingsPage();
       if ((m = p.match(/^\/app\/orgs\/([0-9a-f-]{36})$/))) return await runsPage(m[1]);
       if ((m = p.match(/^\/app\/orgs\/([0-9a-f-]{36})\/runs\/([0-9a-f-]{36})$/))) return await runPage(m[1], m[2]);
       if ((m = p.match(/^\/app\/orgs\/([0-9a-f-]{36})\/members$/))) return await membersPage(m[1]);
