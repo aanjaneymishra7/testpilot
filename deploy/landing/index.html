@@ -17,6 +17,7 @@ a{color:#17161c}a:hover{color:#2b59c3}
 .btn:hover{transform:translate(-2px,-2px);box-shadow:6px 6px 0 #17161c !important}
 .btn:active{transform:translate(2px,2px);box-shadow:0 0 0 #17161c !important}
 a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #7c5cff;outline-offset:3px}
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 </style>
 </head>
 <body>
@@ -34,7 +35,7 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #7c5c
 <a href="#safety" style="text-decoration: none">Safety</a>
 </div>
 <a href="https://app.testpilot.ai.id/login" style="font-weight: 500; font-size: 15px; text-decoration: none">Log in</a>
-<a href="https://app.testpilot.ai.id/signup" class="btn" style="background: #d4f28a; border: 2px solid #17161c; border-radius: 6px; box-shadow: 4px 4px 0 #17161c; padding: 10px 18px; font-weight: 600; font-size: 15px; text-decoration: none; color: #17161c">Join the beta</a>
+<a href="#join" class="btn" style="background: #d4f28a; border: 2px solid #17161c; border-radius: 6px; box-shadow: 4px 4px 0 #17161c; padding: 10px 18px; font-weight: 600; font-size: 15px; text-decoration: none; color: #17161c">Join the beta</a>
 </nav>
 </header>
 
@@ -42,7 +43,7 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #7c5c
 <div style="flex: 1 1 520px; min-width: 0">
 <h1 style="margin: 0 0 24px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(44px, 6.4vw, 88px); line-height: 0.98; letter-spacing: -0.035em">Paste a link. Get back what’s broken, in plain words.</h1>
 <p style="margin: 0 0 32px; max-width: 34em; font-size: 19px; color: #4c4955">TestPilot clicks through your website like a careful person would: every page, every form, every phone size. Then it tells you what broke, with a screenshot to prove it. No QA team, no test code.</p>
-<form action="https://docs.google.com/forms/d/e/1FAIpQLSdu2BPNQYDCKWralG676-BLsAuMdw75GyhUvjXWuZlIOGJHOQ/viewform" method="get" target="_blank" style="display: flex; flex-wrap: wrap; gap: 12px; max-width: 560px">
+<form id="join" action="https://docs.google.com/forms/d/e/1FAIpQLSdu2BPNQYDCKWralG676-BLsAuMdw75GyhUvjXWuZlIOGJHOQ/viewform" method="get" target="_blank" style="scroll-margin-top: 120px; display: flex; flex-wrap: wrap; gap: 12px; max-width: 560px">
 <label for="site" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Your website address</label>
 <input type="hidden" name="usp" value="pp_url">
 <input id="site" name="entry.1784148138" type="url" required placeholder="https://yourshop.com" style="flex: 1 1 260px; min-width: 0; height: 56px; box-sizing: border-box; padding: 0 16px; font: inherit; font-size: 17px; background: #fffdf8; color: #17161c; border: 2px solid #17161c; border-radius: 6px">
@@ -211,5 +212,13 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #7c5c
 </div>
 </footer>
 </div>
+<script>
+// "Join the beta" (#join): bring the invite form into view and put the cursor in the website box.
+(function () {
+  function focusSite() { var el = document.getElementById('site'); if (el) el.focus({ preventScroll: true }); }
+  document.querySelectorAll('a[href="#join"]').forEach(function (a) { a.addEventListener('click', function () { setTimeout(focusSite, 0); }); });
+  if (location.hash === '#join') focusSite();
+})();
+</script>
 </body>
 </html>
