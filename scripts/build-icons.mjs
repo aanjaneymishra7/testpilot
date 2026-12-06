@@ -1,7 +1,7 @@
 // Builds src/dashboard/static/icons.js from lucide-static (ISC licence): only the icons the dashboard uses.
 // Output is data (tag + attributes), drawn with createElementNS at runtime: no innerHTML, CSP-safe.
 import { readFileSync, writeFileSync } from 'node:fs';
-const NAMES = ['activity', 'folder-kanban', 'braces', 'globe', 'key-round', 'users', 'gauge', 'plus', 'arrow-left', 'arrow-right', 'chevron-right', 'chevron-down', 'x',
+const NAMES = ['filter', 'user-cog', 'user-plus', 'log-in', 'activity', 'folder-kanban', 'braces', 'globe', 'key-round', 'users', 'gauge', 'plus', 'arrow-left', 'arrow-right', 'chevron-right', 'chevron-down', 'x',
   'check', 'circle-check', 'circle-x', 'circle-alert', 'triangle-alert', 'info', 'loader-circle', 'clock', 'play', 'square', 'download', 'server', 'sparkles', 'palette', 'arrow-up', 'arrow-down', 'pencil', 'circle-dot', 'file-up', 'bell-off', 'mouse-pointer-click', 'trash-2', 'copy', 'external-link', 'sun', 'moon',
   'menu', 'log-out', 'wand-sparkles', 'eye', 'accessibility', 'smartphone', 'monitor', 'git-pull-request', 'upload', 'file-text', 'image', 'shield-check', 'list-checks',
   'building-2', 'refresh-cw', 'undo-2', 'scan-eye', 'mail', 'lock', 'circle-dashed', 'ban', 'save', 'list-plus', 'route', 'layers', 'inbox', 'message-square', 'send', 'user-round', 'shield', 'monitor-smartphone', 'shield-alert', 'ticket', 'scroll-text', 'search'];

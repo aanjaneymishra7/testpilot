@@ -114,7 +114,6 @@ setkv HOST 127.0.0.1; setkv PORT 4000; setkv TP_TRUST_PROXY 1; setkv TP_MIGRATE 
 setkv TP_OUT_ROOT "$DATA/output"; setkv TP_WORKER_IMAGE "$WORKER_IMAGE"; setkv TP_SECCOMP "$APP/infra/seccomp-worker.json"
 setkv TP_METRICS_TOKEN "$(openssl rand -hex 24)" keep
 setkv TP_OPS_EMAIL "$EMAIL" keep
-setkv TP_SUPER_ADMINS "$EMAIL" keep   # who can open /app/admin (comma-separated emails)
 [ -n "$LANDING" ] && setkv TP_LANDING_DOMAIN "$LANDING"
 for k in SMTP_URL MAIL_FROM TP_BETA_CODES; do grep -q "^$k=" "$ENVF" || echo "$k=" >> "$ENVF"; done
 

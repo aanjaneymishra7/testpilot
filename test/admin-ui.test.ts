@@ -1,55 +1,115 @@
-/** SCOPE-12: the Admin area and the Account page, clicked through in real Chrome. */
+/** SCOPE-12/14: the separate admin console and the Account page, clicked through in real Chrome. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { needsPg } from './helpers/pg.js';
-import { platform, PW } from './helpers/platform.js';
+import { platform, PW, adminLoginInBrowser } from './helpers/platform.js';
 
 const skip = process.getuid?.() === 0 && 'browser needs non-root';
 
-test('E2E in Chrome: admin finds a user, suspends them (they are thrown out), changes an org plan, reads the audit log; non-admins see no Admin', { ...needsPg, skip }, async () => {
+test('E2E in Chrome: the separate admin console: login with code, one-time password, users, account controls, org, runs, admins, audit, CSV, logout; customers never get in', { ...needsPg, skip }, async () => {
   const { chromium } = await import('playwright-core');
   const port = 4983, base = `http://127.0.0.1:${port}`;
-  const t = await platform({ appUrl: base, superAdmins: new Set(['boss@testpilot.test']) } as any);
+  const t = await platform({ appUrl: base, allowPrivateTargets: true } as any);
   await t.app.listen({ port, host: '127.0.0.1' });
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true });
+  const errors: string[] = [];
   try {
-    const boss = await t.user('boss@testpilot.test'); const ann = await t.user('ann@x.io');
+    const c = await (t as any).adminAuth.create('boss@testpilot.test', 'server');
+    const ann = await t.user('ann@x.io');
     const annOrg = (await t.as(ann).post('/orgs', { name: 'Ann Co' })).json().id;
-    const ctx = async (u: any) => { const c = await browser.newContext(); const [n, v] = u.cookie.split('='); await c.addCookies([{ name: n, value: v, url: base }]); return c.newPage(); };
-    // Ann: no Admin link, and the admin URL is just "not found"
-    const pa = await ctx(ann);
+    const run = (await t.as(ann).post(`/orgs/${annOrg}/runs`, { url: 'http://127.0.0.1:1/', maxPages: 1 })).json().id;
+    // Ann (a customer): no Admin link; the console sends her to the admin login; the old URL redirects there too
+    const ca = await browser.newContext(); const [n, v] = ann.cookie.split('='); await ca.addCookies([{ name: n, value: v, url: base }]);
+    const pa = await ca.newPage();
     await pa.goto(base + '/app'); await pa.getByRole('link', { name: 'Account' }).waitFor();
     assert.equal(await pa.getByRole('link', { name: 'Admin', exact: true }).count(), 0);
-    await pa.goto(base + '/app/admin'); await pa.getByText('Not found.').waitFor();
-    // Boss
-    const pb = await ctx(boss);
-    await pb.goto(base + '/app'); await pb.getByRole('link', { name: 'Admin', exact: true }).click();
+    await pa.goto(base + '/app/admin/users/' + ann.id); await pa.waitForURL(/\/admin\/login/);
+    await pa.getByRole('heading', { name: 'Admin log in' }).waitFor();
+
+    // Boss: wrong code first, then the right one; the one-time password must be changed
+    const cb = await browser.newContext({ acceptDownloads: true });
+    const pb = await cb.newPage();
+    pb.on('pageerror', e => errors.push(String(e))); pb.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+    await pb.goto(base + '/admin/users'); await pb.waitForURL(/\/admin\/login\?next=%2Fadmin%2Fusers/);
+    await pb.getByLabel('Email').fill(c.email); await pb.getByLabel('Password', { exact: true }).fill(c.password); await pb.getByLabel('Authenticator code').fill('000000');
+    await pb.getByRole('button', { name: 'Log in' }).click();
+    await pb.getByText('Wrong email, password or code.').waitFor();
+    await adminLoginInBrowser(pb, t, base, c.email, c.password, c.totpSecret);
+    await pb.getByText('Choose a new password before using the console.').waitFor();
+    await pb.getByLabel('Current password').fill(c.password);
+    await pb.getByLabel('New password (10+ characters)').fill('admin-Staple-battery-77'); await pb.getByLabel('New password again').fill('admin-Staple-battery-77');
+    await pb.getByRole('button', { name: 'Change password' }).click();
     await pb.locator('#admin-stats').getByText('Users').waitFor();
-    await pb.getByLabel('Find a user by email or id').fill('ann@');
-    await pb.locator('form', { has: pb.getByLabel('Find a user by email or id') }).getByRole('button', { name: 'Search' }).click();
+    await pb.locator('#admin-me', { hasText: 'boss@testpilot.test' }).waitFor();
+
+    // Users: list, search, open Ann
+    await pb.getByRole('link', { name: 'Users', exact: true }).click();
+    await pb.locator('#admin-users').getByRole('link', { name: 'ann@x.io' }).waitFor();
+    const [dl] = await Promise.all([pb.waitForEvent('download'), pb.locator('#users-csv').click()]);
+    assert.match(dl.suggestedFilename(), /^testpilot-users-\d{4}-\d{2}-\d{2}\.csv$/);
+    assert.match(await (await import('node:fs/promises')).readFile(await dl.path(), 'utf8'), /ann@x\.io/);
+    await pb.getByLabel('Search email or id').fill('ann@'); await pb.getByRole('button', { name: 'Show' }).click();
+    await pb.waitForURL(/q=ann%40/);
     await pb.locator('#admin-users').getByRole('link', { name: 'ann@x.io' }).click();
     await pb.locator('#admin-user-facts').waitFor();
-    await pb.getByLabel('Reason (goes in the audit log)').fill('Scanning sites without permission');
-    await pb.getByRole('button', { name: 'Suspend user' }).click();
+    // account controls: reset link, then suspend
+    await pb.getByText('Email a password-reset link').click();
+    const resetForm = pb.locator('form', { has: pb.getByRole('button', { name: 'Send reset link' }) });
+    await resetForm.getByLabel('Reason (goes in the audit log)').fill('User asked by email');
+    await resetForm.getByRole('button', { name: 'Send reset link' }).click();
+    await resetForm.getByText('Sent to ann@x.io.').waitFor();
+    await pb.getByText('Suspend', { exact: true }).click();
+    const susp = pb.locator('form', { has: pb.getByRole('button', { name: 'Suspend user' }) });
+    await susp.getByLabel('Reason (goes in the audit log)').fill('Scanning sites without permission');
+    await susp.getByRole('button', { name: 'Suspend user' }).click();
     await pb.locator('#modal-ok').click();
     await pb.getByText(/Suspended .* by boss@testpilot.test: Scanning sites without permission/).waitFor();
-    // Ann is thrown out on her next page load
-    await pa.goto(base + '/app'); await pa.waitForURL(/\/login/);
-    // org plan
-    await pb.getByRole('link', { name: 'Ann Co' }).click();
+    await pa.goto(base + '/app'); await pa.waitForURL(/\/login/);   // Ann is thrown out
+    // last owner can't be demoted: the error is shown in the form
+    const orgRow = pb.locator('#admin-user-orgs tr[data-org="Ann Co"]');
+    await orgRow.getByText('Change', { exact: true }).click();
+    await orgRow.getByLabel('Reason (goes in the audit log)').fill('Testing the owner rule');
+    await orgRow.getByRole('button', { name: 'Change role' }).click();
+    await orgRow.getByText('An organisation needs at least one owner').waitFor();
+
+    // Organisation: change plan, see members and runs
+    await orgRow.getByRole('link', { name: 'Ann Co' }).click();
     await pb.locator('#admin-org-plan').waitFor();
     await pb.getByLabel('New plan').selectOption('team');
     await pb.locator('form', { has: pb.getByLabel('New plan') }).getByLabel('Reason (goes in the audit log)').fill('Beta tester upgrade');
     await pb.getByRole('button', { name: 'Change plan' }).click();
     await pb.locator('#admin-org-plan', { hasText: 'team' }).waitFor();
     assert.equal((await t.db.query(`select plan from orgs where id = $1`, [annOrg])).rows[0].plan, 'team');
-    // audit
-    await pb.goto(base + '/app/admin/audit');
-    await pb.locator('#admin-audit tr', { hasText: 'set plan' }).waitFor();   // the page draws after its data arrives
+
+    // All runs, then one run
+    await pb.getByRole('link', { name: 'All runs' }).first().click();
+    await pb.locator('#admin-runs').getByRole('link', { name: 'Ann Co' }).waitFor();
+    await pb.locator(`#admin-runs a[href="/admin/runs/${run}"]`).click();
+    await pb.locator('#admin-run-facts').getByText('ann@x.io').waitFor();
+
+    // Admins: add one, the credentials are shown once
+    await pb.getByRole('link', { name: 'Admins' }).click();
+    await pb.getByLabel('Their email').fill('second@testpilot.test');
+    await pb.locator('form', { has: pb.getByLabel('Their email') }).getByLabel('Reason (goes in the audit log)').fill('Second admin for support');
+    await pb.getByRole('button', { name: 'Add admin' }).click();
+    await pb.locator('#admin-credentials').getByText('shown only once').waitFor();
+    const pw2 = (await pb.locator('#cred-password').textContent())!.trim();
+    const key2 = (await pb.locator('#cred-key').textContent())!.replace(/ /g, '');
+    await pb.locator('#admin-admins tr[data-email="second@testpilot.test"]').getByText('Not set up yet').waitFor();
+    assert.equal((await t.adminLogin('second@testpilot.test', key2, pw2)).statusCode, 200, 'the shown credentials work');
+
+    // Audit log
+    await pb.getByRole('link', { name: 'Audit log' }).click();
+    await pb.locator('#admin-audit tr', { hasText: 'create admin' }).waitFor();
     const rows = await pb.locator('#admin-audit tr').allTextContents();
-    assert.ok(rows.some(r => /suspend user/.test(r) && /Scanning sites/.test(r)), rows.join('\n'));
-    assert.ok(rows.some(r => /set plan/.test(r) && /team/.test(r)));
-    assert.ok(rows.some(r => /search users/.test(r) && /ann@/.test(r)), rows.join('\n'));
+    for (const want of [/suspend user.*Scanning sites/, /set plan.*team/, /send password reset.*ann@x\.io/, /admin login/, /admin login failed/, /view run/, /export users/])
+      assert.ok(rows.some(r => want.test(r)), want + '\n' + rows.join('\n'));
+
+    // Log out: back to the login page, and the console needs a login again
+    await pb.locator('#admin-logout').click();
+    await pb.waitForURL(/\/admin\/login/);
+    await pb.goto(base + '/admin'); await pb.waitForURL(/\/admin\/login/);
+    assert.deepEqual(errors, []);
   } finally { await browser.close(); await t.app.close(); }
 });
 

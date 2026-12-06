@@ -1,4 +1,4 @@
-/** SCOPE-12: super-admin area: who gets in, the audit log, suspensions (enforced everywhere), plan changes. */
+/** SCOPE-12/14: super-admin area: who gets in, the audit log, suspensions (enforced everywhere), plan changes. Admins are separate accounts (SCOPE-14). */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { needsPg } from './helpers/pg.js';
@@ -7,8 +7,8 @@ import { Worker } from '../src/runs/worker.js';
 
 const ADMIN = 'boss@testpilot.test';
 const setup = async () => {
-  const t = await platform({ superAdmins: new Set([ADMIN]), allowPrivateTargets: true } as any);
-  const boss = await t.user(ADMIN);
+  const t = await platform({ allowPrivateTargets: true } as any);
+  const boss = await t.admin(ADMIN);
   const ann = await t.user('ann@x.io'); const annOrg = (await t.as(ann).post('/orgs', { name: 'Ann Co' })).json().id;
   const bob = await t.user('bob@x.io'); const bobOrg = (await t.as(bob).post('/orgs', { name: 'Bob Ltd' })).json().id;
   return { t, boss, ann, annOrg, bob, bobOrg };
@@ -18,37 +18,45 @@ const ROUTES: Array<[string, string]> = [['GET', '/admin/api/overview'], ['GET',
   ['POST', '/admin/api/users/:u/unsuspend'], ['GET', '/admin/api/orgs?q=a'], ['GET', '/admin/api/orgs/:o'], ['POST', '/admin/api/orgs/:o/suspend'], ['POST', '/admin/api/orgs/:o/unsuspend'],
   ['POST', '/admin/api/orgs/:o/plan'], ['GET', '/admin/api/audit']];
 
-test('only a listed, verified admin with a browser session gets in; everyone else sees 404 and nothing changes', needsPg, async () => {
+test('only an admin session gets in; customers (even one with the admin\'s email), API keys and anonymous callers see 404 and nothing changes', needsPg, async () => {
   const { t, boss, ann, annOrg } = await setup();
   const key = (await t.as(ann).post(`/orgs/${annOrg}/keys`, { name: 'ci' })).json().key;
+  const twin = await t.user(ADMIN);   // a CUSTOMER account with the same email as the admin: still just a customer
   const fill = (u: string) => u.replace(':u', ann.id).replace(':o', annOrg);
   for (const [m, u] of ROUTES) {
     const url = fill(u), body = { reason: 'testing access', plan: 'team' };
     const anon = await t.app.inject({ method: m as any, url, payload: m === 'POST' ? body : undefined, headers: m === 'POST' ? { 'content-type': 'application/json' } : {} });
     assert.equal(anon.statusCode, 404, `anonymous ${m} ${u}`);
-    const user = m === 'GET' ? await t.as(ann).get(url) : await t.as(ann).post(url, body);
-    assert.equal(user.statusCode, 404, `ordinary user ${m} ${u}`);
+    for (const who of [ann, twin]) {
+      const user = m === 'GET' ? await t.as(who).get(url) : await t.as(who).post(url, body);
+      assert.equal(user.statusCode, 404, `customer ${who.email} ${m} ${u}`);
+    }
     const viaKey = await t.app.inject({ method: m as any, url, payload: m === 'POST' ? body : undefined, headers: { authorization: `Bearer ${key}`, ...(m === 'POST' ? { 'content-type': 'application/json' } : {}) } });
     assert.equal(viaKey.statusCode, 404, `API key ${m} ${u}`);
+    // a customer cookie value replayed under the admin cookie name is not an admin session either
+    const swapped = await t.app.inject({ method: m as any, url, payload: m === 'POST' ? body : undefined,
+      headers: { cookie: 'tp_admin=' + ann.cookie.split('=')[1], 'x-admin-csrf': ann.csrf, ...(m === 'POST' ? { 'content-type': 'application/json' } : {}) } });
+    assert.equal(swapped.statusCode, 404, `customer token as admin cookie ${m} ${u}`);
   }
-  // an admin POST without the CSRF token is refused too
+  // an admin POST without (or with the wrong) admin CSRF token is refused
   const noCsrf = await t.app.inject({ method: 'POST', url: `/admin/api/users/${ann.id}/suspend`, payload: { reason: 'no csrf here' }, headers: { cookie: boss.cookie, 'content-type': 'application/json' } });
   assert.equal(noCsrf.statusCode, 403);
-  assert.deepEqual(await audit(t), [], 'nothing was logged or changed');
+  const userCsrf = await t.app.inject({ method: 'POST', url: `/admin/api/users/${ann.id}/suspend`, payload: { reason: 'wrong csrf here' }, headers: { cookie: boss.cookie + '; ' + ann.cookie, 'x-csrf-token': ann.csrf, 'content-type': 'application/json' } });
+  assert.equal(userCsrf.statusCode, 403, 'the customer CSRF token does not count');
+  const cross = await t.app.inject({ method: 'POST', url: `/admin/api/users/${ann.id}/suspend`, payload: { reason: 'cross site post' }, headers: { cookie: boss.cookie, 'x-admin-csrf': boss.csrf, origin: 'https://evil.example', 'content-type': 'application/json' } });
+  assert.equal(cross.statusCode, 403, 'foreign Origin');
   assert.equal((await t.db.query(`select count(*)::int n from users where suspended_at is not null`)).rows[0].n, 0);
-  // listed but unverified email: not an admin
-  await t.db.query(`update users set email_verified_at = null where email = $1`, [ADMIN]);
-  assert.equal((await t.as(boss).get('/admin/api/overview')).statusCode, 404);
-  await t.db.query(`update users set email_verified_at = now() where email = $1`, [ADMIN]);
+  assert.deepEqual((await t.db.query(`select action from admin_audit where action not in ('admin_login', 'admin_change_password')`)).rows, [], 'nothing was logged or changed');
+  // the admin is not a customer: no organisations, and the customer API doesn't know the admin session
+  assert.equal((await t.app.inject({ method: 'GET', url: '/orgs', headers: { cookie: boss.cookie } })).statusCode, 401);
   assert.equal((await t.as(boss).get('/admin/api/overview')).statusCode, 200);
-  assert.equal((await t.as(boss).get('/auth/me')).json().user.superAdmin, true);
-  assert.equal((await t.as(ann).get('/auth/me')).json().user.superAdmin, undefined);
+  assert.equal((await t.as(twin).get('/auth/me')).json().user.superAdmin, undefined, 'the customer app has no admin flag any more');
 });
 
 test('overview, search and detail pages work, and every view and search is audited', needsPg, async () => {
   const { t, boss, ann, annOrg } = await setup();
   const ov = (await t.as(boss).get('/admin/api/overview')).json();
-  assert.equal(ov.users.total, 3); assert.equal(ov.orgs.total, 2); assert.equal(ov.queue.queued, 0);
+  assert.equal(ov.users.total, 2, 'admins are not users'); assert.equal(ov.orgs.total, 2); assert.equal(ov.queue.queued, 0);
   assert.deepEqual((await t.as(boss).get('/admin/api/users?q=ANN@')).json().users.map((u: any) => u.email), ['ann@x.io']);
   assert.equal((await t.as(boss).get('/admin/api/users?q=%25')).json().users.length, 0, '% is a literal, not a wildcard');
   for (const inj of ["' OR '1'='1", '_', '\\', 'a'.repeat(5000), '{"$ne":null}']) {
@@ -67,12 +75,12 @@ test('overview, search and detail pages work, and every view and search is audit
   const log = await audit(t);
   assert.ok(log.some((a: any) => a.action === 'view_user' && a.target_id === ann.id && a.admin_email === ADMIN));
   assert.ok(log.some((a: any) => a.action === 'view_org' && a.target_id === annOrg));
-  assert.ok(log.some((a: any) => a.action === 'search_users' && a.detail.q === 'ANN@'));
+  assert.ok(log.some((a: any) => a.action === 'list_users' && a.detail.q === 'ann@'));
   const entries = (await t.as(boss).get('/admin/api/audit')).json().entries;
   assert.equal(entries[0].id > entries[entries.length - 1].id, true, 'newest first');
 });
 
-test('suspending a user logs them out everywhere and blocks login; unsuspend restores; super admins can\'t be suspended', needsPg, async () => {
+test('suspending a user logs them out everywhere and blocks login; unsuspend restores', needsPg, async () => {
   const { t, boss, ann, bob } = await setup();
   assert.equal((await t.as(boss).post(`/admin/api/users/${ann.id}/suspend`, {})).statusCode, 400, 'a reason is required');
   assert.equal((await t.as(boss).post(`/admin/api/users/${ann.id}/suspend`, { reason: 'abc' })).statusCode, 400);
@@ -89,8 +97,7 @@ test('suspending a user logs them out everywhere and blocks login; unsuspend res
   // second layer: a user marked suspended some other way (e.g. by hand in the database) can't use a live session either
   await t.db.query(`update users set suspended_at = now() where id = $1`, [bob.id]);
   assert.equal((await t.as(bob).get('/orgs')).statusCode, 401, 'session refused while suspended');
-  const self = await t.as(boss).post(`/admin/api/users/${boss.id}/suspend`, { reason: 'Trying to lock myself out' });
-  assert.equal(self.statusCode, 403); assert.match(self.json().message, /super admin/);
+  assert.equal((await t.as(boss).post(`/admin/api/users/${boss.id}/suspend`, { reason: 'An admin id is not a user id' })).statusCode, 404);
   const acts = (await audit(t)).map((a: any) => a.action);
   assert.deepEqual(acts.filter((a: string) => /suspend/.test(a)), ['suspend_user', 'unsuspend_user']);
   assert.equal((await audit(t)).find((a: any) => a.action === 'suspend_user').detail.reason, 'Spam runs against third-party sites');
