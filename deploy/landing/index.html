@@ -32,6 +32,7 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #7c5c
 <div style="display: flex; flex-wrap: wrap; gap: 6px 22px; flex: 1 1 auto; font-weight: 500; font-size: 15px">
 <a href="#checks" style="text-decoration: none">What it checks</a>
 <a href="#how" style="text-decoration: none">How it works</a>
+<a href="#tour" style="text-decoration: none">Watch the tour</a>
 <a href="#safety" style="text-decoration: none">Safety</a>
 </div>
 <a href="https://app.testpilot.ai.id/login" style="font-weight: 500; font-size: 15px; text-decoration: none">Log in</a>
@@ -153,6 +154,37 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #7c5c
 <p style="margin: 0; color: #4c4955">Get a report anyone on the team can read, a PDF to share, and a comment on every pull request in GitHub, GitLab or Bitbucket.</p>
 </li>
 </ol>
+</section>
+
+<section id="tour" style="max-width: 1240px; margin: 0 auto; padding: 0 24px 88px; scroll-margin-top: 24px">
+<h2 style="margin: 0 0 12px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(34px, 4vw, 52px); line-height: 1.05; letter-spacing: -0.03em">Watch the full tour</h2>
+<p style="margin: 0 0 28px; max-width: 720px; font-size: 18px; color: #4c4955">Fourteen minutes, with narration and captions: sign up, run a test, add your own tests, read the results, compare releases and check every pull request.</p>
+<video id="tour-video" controls playsinline preload="none" poster="media/testpilot-tutorial-poster.webp" width="1280" height="720" aria-label="TestPilot tutorial video, 13 minutes 50 seconds, with narration and captions" style="display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #f6f2ea; border: 2px solid #17161c; border-radius: 10px; box-shadow: 4px 4px 0 #17161c">
+<source src="media/testpilot-tutorial-720p.mp4" type="video/mp4">
+Your browser can't play this video.
+</video>
+<div role="group" aria-label="Jump to a chapter" style="margin-top: 20px; display: flex; flex-wrap: wrap; gap: 10px">
+<button type="button" data-t="129" aria-label="Play from Quick run, 2:09" style="background: #fffdf8; border: 2px solid #17161c; border-radius: 99px; box-shadow: 2px 2px 0 #17161c; padding: 8px 14px; font: inherit; font-weight: 500; font-size: 15px; color: #17161c; cursor: pointer">Quick run <span style="color: #6b6577">2:09</span></button>
+<button type="button" data-t="233" aria-label="Play from Projects, 3:53" style="background: #fffdf8; border: 2px solid #17161c; border-radius: 99px; box-shadow: 2px 2px 0 #17161c; padding: 8px 14px; font: inherit; font-weight: 500; font-size: 15px; color: #17161c; cursor: pointer">Projects <span style="color: #6b6577">3:53</span></button>
+<button type="button" data-t="268" aria-label="Play from Tests, 4:28" style="background: #fffdf8; border: 2px solid #17161c; border-radius: 99px; box-shadow: 2px 2px 0 #17161c; padding: 8px 14px; font: inherit; font-weight: 500; font-size: 15px; color: #17161c; cursor: pointer">Tests <span style="color: #6b6577">4:28</span></button>
+<button type="button" data-t="390" aria-label="Play from Project results, 6:30" style="background: #fffdf8; border: 2px solid #17161c; border-radius: 99px; box-shadow: 2px 2px 0 #17161c; padding: 8px 14px; font: inherit; font-weight: 500; font-size: 15px; color: #17161c; cursor: pointer">Project results <span style="color: #6b6577">6:30</span></button>
+<button type="button" data-t="461" aria-label="Play from Compare releases, 7:41" style="background: #fffdf8; border: 2px solid #17161c; border-radius: 99px; box-shadow: 2px 2px 0 #17161c; padding: 8px 14px; font: inherit; font-weight: 500; font-size: 15px; color: #17161c; cursor: pointer">Compare releases <span style="color: #6b6577">7:41</span></button>
+<button type="button" data-t="526" aria-label="Play from Pull requests, 8:46" style="background: #fffdf8; border: 2px solid #17161c; border-radius: 99px; box-shadow: 2px 2px 0 #17161c; padding: 8px 14px; font: inherit; font-weight: 500; font-size: 15px; color: #17161c; cursor: pointer">Pull requests <span style="color: #6b6577">8:46</span></button>
+<button type="button" data-t="547" aria-label="Play from API testing, 9:07" style="background: #fffdf8; border: 2px solid #17161c; border-radius: 99px; box-shadow: 2px 2px 0 #17161c; padding: 8px 14px; font: inherit; font-weight: 500; font-size: 15px; color: #17161c; cursor: pointer">API testing <span style="color: #6b6577">9:07</span></button>
+</div>
+<script>
+document.querySelectorAll('#tour [data-t]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var v = document.getElementById('tour-video'), t = Number(b.dataset.t);
+    function go() { v.currentTime = t; v.play(); }
+    if (v.readyState >= 1) return go();
+    // nothing loaded yet (preload="none"): load the video's index first, then jump
+    v.addEventListener('loadedmetadata', go, { once: true });
+    v.preload = 'metadata';
+    v.load();
+  });
+});
+</script>
 </section>
 
 <section style="max-width: 1240px; margin: 0 auto; padding: 0 24px 88px; display: flex; flex-wrap: wrap; gap: 48px; align-items: center">

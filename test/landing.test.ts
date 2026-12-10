@@ -1,7 +1,7 @@
 /** The public landing page (deploy/landing) and the Caddy site block setup.sh adds for --landing-domain. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, existsSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -61,4 +61,61 @@ test('setup.sh: --landing-domain is validated, must differ from the app domain, 
   assert.match(setup, /\[ "\$LANDING" != "\$DOMAIN" \] \|\| die/);
   assert.match(setup, /grep '\^TP_LANDING_DOMAIN=' "\$ENVF"/);
   assert.match(setup, /setkv TP_LANDING_DOMAIN "\$LANDING"/);
+});
+
+// SCOPE-16: the tutorial video
+const MEDIA = 'deploy/landing/media/';
+const VIDEO_SECONDS = 829; // 13:50
+
+/** Top-level MP4 boxes in file order, e.g. ['ftyp', 'moov', 'free', 'mdat']. */
+function mp4Boxes(file: string): string[] {
+  const buf = readFileSync(file);
+  const boxes: string[] = [];
+  for (let at = 0; at + 8 <= buf.length && boxes.length < 20;) {
+    let size = buf.readUInt32BE(at);
+    if (size === 1) size = Number(buf.readBigUInt64BE(at + 8));
+    boxes.push(buf.toString('latin1', at + 4, at + 8));
+    if (size < 8) break;
+    at += size;
+  }
+  return boxes;
+}
+
+test('landing page: the tour section, its nav link and chapter buttons', () => {
+  assert.match(page, /<a href="#tour"[^>]*>Watch the tour<\/a>/);
+  assert.match(page, /<section id="tour"[^>]*>\s*<h2[^>]*>Watch the full tour<\/h2>/);
+  const buttons = [...page.matchAll(/<button type="button" data-t="(\d+)" aria-label="Play from ([^"]+)"/g)];
+  assert.equal(buttons.length, 7, 'one button per chapter');
+  let last = -1;
+  for (const [, t, label] of buttons) {
+    const secs = Number(t);
+    assert.ok(secs > last && secs < VIDEO_SECONDS, `chapter at ${secs}s is inside the video and in order`);
+    const [m, s] = label.split(', ').pop()!.split(':').map(Number);
+    assert.equal(m * 60 + s, secs, `label "${label}" shows the same time`);
+    last = secs;
+  }
+  assert.match(page, /getElementById\('tour-video'\)[^]*currentTime = t[^]*loadedmetadata/, 'buttons seek, and wait for the video index first');
+});
+
+test('landing page: the video loads nothing until played, plays inline, and points at real files', () => {
+  const video = /<video id="tour-video"([^>]*)>([^]*?)<\/video>/.exec(page);
+  assert.ok(video, 'one video element');
+  const [, attrs, inner] = video!;
+  for (const a of [' controls', ' playsinline', ' preload="none"', ' aria-label="']) assert.ok(attrs.includes(a), `video has${a}`);
+  const poster = /poster="([^"]+)"/.exec(attrs)![1];
+  const sources = [...inner.matchAll(/<source src="([^"]+)" type="video\/mp4">/g)].map(m => m[1]);
+  assert.equal(sources.length, 1);
+  for (const f of [poster, sources[0]]) {
+    assert.match(f, /^media\/[\w.-]+$/, 'served from the landing folder, same origin');
+    assert.ok(existsSync('deploy/landing/' + f), `${f} exists`);
+  }
+});
+
+test('landing page: the video file starts playing while it downloads and stays small', () => {
+  const mp4 = MEDIA + 'testpilot-tutorial-720p.mp4';
+  const boxes = mp4Boxes(mp4);
+  assert.ok(boxes.includes('moov') && boxes.includes('mdat'), boxes.join(','));
+  assert.ok(boxes.indexOf('moov') < boxes.indexOf('mdat'), `index first (faststart): ${boxes.join(',')}`);
+  assert.ok(statSync(mp4).size < 50 * 1024 * 1024, 'under 50 MB');
+  assert.ok(statSync(MEDIA + 'testpilot-tutorial-poster.webp').size < 200 * 1024, 'poster under 200 KB');
 });
