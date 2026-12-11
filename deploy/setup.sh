@@ -115,7 +115,7 @@ setkv TP_OUT_ROOT "$DATA/output"; setkv TP_WORKER_IMAGE "$WORKER_IMAGE"; setkv T
 setkv TP_METRICS_TOKEN "$(openssl rand -hex 24)" keep
 setkv TP_OPS_EMAIL "$EMAIL" keep
 [ -n "$LANDING" ] && setkv TP_LANDING_DOMAIN "$LANDING"
-for k in SMTP_URL MAIL_FROM TP_BETA_CODES; do grep -q "^$k=" "$ENVF" || echo "$k=" >> "$ENVF"; done
+for k in SMTP_URL MAIL_FROM; do grep -q "^$k=" "$ENVF" || echo "$k=" >> "$ENVF"; done
 
 # ---------- worker image ----------
 say "Building the test-run image (a few minutes the first time)"
@@ -156,7 +156,6 @@ else
   1. Edit $ENVF and fill in:
        SMTP_URL=smtps://USER:PASSWORD@SMTP-HOST:465
        MAIL_FROM=TestPilot <hello@$DOMAIN>
-       TP_BETA_CODES=YOUR-CODE-1:50        (leave empty for open signup)
   2. Run this script again (same command). It keeps everything else.
 EOF
 fi

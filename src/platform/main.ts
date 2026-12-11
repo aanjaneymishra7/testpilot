@@ -19,7 +19,6 @@ import { migrate } from '../db/migrate.js';
 import { buildPlatform } from './app.js';
 import { SecretBox } from './secrets.js';
 import { ConsoleMailer, SmtpMailer, parseSmtp, type Mailer } from '../accounts/mailer.js';
-import { parseBetaCodes } from '../accounts/service.js';
 import { Worker } from '../runs/worker.js';
 import { containerExecutor, inProcessExecutor } from '../runs/executors.js';
 import { checkContainerSetup } from '../runner/docker.js';
@@ -60,7 +59,6 @@ export function readConfig(env: NodeJS.ProcessEnv) {
   if (roles.has('smtp') && !env.INBOX_DOMAIN) fail('the smtp role needs INBOX_DOMAIN');
   let smtp: import('../accounts/mailer.js').SmtpSettings | undefined;
   if (env.SMTP_URL || env.MAIL_FROM) { try { smtp = parseSmtp(env.SMTP_URL, env.MAIL_FROM); } catch (e: any) { fail(e.message); } }
-  let betaCodes: Map<string, number | null> | undefined; try { betaCodes = parseBetaCodes(env.TP_BETA_CODES); } catch (e: any) { fail(e.message); }
   const opsEmail = env.TP_OPS_EMAIL?.trim() || undefined;
   if (opsEmail && !/^[^\s<>@,;]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}$/.test(opsEmail)) fail('TP_OPS_EMAIL must be one email address');
   if (!smtp && !dev && roles.has('web')) fail('no email provider: set SMTP_URL (e.g. smtps://user:password@smtp.example.com:465) and MAIL_FROM. Signup and password-reset emails need it');
@@ -75,10 +73,12 @@ export function readConfig(env: NodeJS.ProcessEnv) {
   const github = gh.every(Boolean) ? { appId: env.GITHUB_APP_ID!, privateKey: env.GITHUB_PRIVATE_KEY!.replace(/\\n/g, '\n'), webhookSecret: env.GITHUB_WEBHOOK_SECRET!, api: env.GITHUB_API,
     slug: env.GITHUB_APP_SLUG, clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET } : undefined;
   const warnings: string[] = [];
+  // SCOPE-19: sign-up is open; an old TP_BETA_CODES setting is ignored, not an error
+  if (env.TP_BETA_CODES?.trim()) warnings.push('TP_BETA_CODES is set but no longer used: sign-up is open to everyone. You can remove it from the settings file.');
   if (env.TP_SUPER_ADMINS?.trim()) warnings.push('TP_SUPER_ADMINS is no longer used and is ignored: admins are separate accounts now. Create one with: sudo /opt/testpilot/deploy/support.sh create-admin <email>');
   if (roles.has('web') && !trust && !dev) warnings.push('TP_TRUST_PROXY is not set: if this server is behind a load balancer or proxy, every visitor appears to come from the proxy\'s address and shares one set of login/sign-up limits. Set TP_TRUST_PROXY to the number of proxy hops (e.g. 1).');
   return {
-    github, whatsapp, warnings, dev, roles, smtp, betaCodes, opsEmail, appUrl, secretBox, runner, retentionMs: retentionH * 3_600_000,
+    github, whatsapp, warnings, dev, roles, smtp, opsEmail, appUrl, secretBox, runner, retentionMs: retentionH * 3_600_000,
     port: Number(env.PORT ?? 4000), host: env.HOST ?? '0.0.0.0',
     outRoot: resolve(env.TP_OUT_ROOT ?? 'output'),
     trustProxy: !trust ? false : hops !== null ? ((_a: string, i: number) => i < hops) : trust.split(',').map(s => s.trim()),
@@ -117,7 +117,7 @@ export async function main(env = process.env) {
   };
   if (c.roles.has('web')) {
     const runnerReporter = makeReporter();
-    const { app } = await buildPlatform({ db, onRunnerFinished: (id, org) => runnerReporter.report(id, org), ai: c.ai ? new AiClient(c.ai) : undefined, mailer: mailer!, betaCodes: c.betaCodes, opsEmail: c.opsEmail, appUrl: c.appUrl, secureCookies: !c.dev || c.appUrl.startsWith('https:'),
+    const { app } = await buildPlatform({ db, onRunnerFinished: (id, org) => runnerReporter.report(id, org), ai: c.ai ? new AiClient(c.ai) : undefined, mailer: mailer!, opsEmail: c.opsEmail, appUrl: c.appUrl, secureCookies: !c.dev || c.appUrl.startsWith('https:'),
       trustProxy: c.trustProxy, logger: true, secretBox: c.secretBox, outRoot: c.outRoot, allowPrivateTargets: c.allowPrivateTargets, github: c.github, whatsapp: c.whatsapp, metricsToken: env.TP_METRICS_TOKEN, recorder: process.env.TP_RECORDER === '1' || (c.dev && process.env.TP_RECORDER !== '0') });
     await app.listen({ port: c.port, host: c.host });
     stops.push(() => app.close());

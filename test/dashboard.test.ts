@@ -47,13 +47,24 @@ test('E2E in Chrome: sign up, confirm, log in, create org, start a run; hostile 
     const base = `http://127.0.0.1:${port}`;
     // sign up -> confirm -> log in
     await page.goto(base + '/signup');
-    await page.fill('input[name=email]', 'zoe@x.io'); await page.fill('input[name=password]', 'correct-Horse-battery-9'); await page.click('button[type=submit]');
+    // SCOPE-18: name + organisation + password twice; a mismatch is caught in the browser and nothing is sent
+    await page.fill('input[name=name]', 'Zoe Park'); await page.fill('input[name=email]', 'zoe@x.io'); await page.fill('input[name=orgName]', 'Zoe Studio');
+    await page.fill('input[name=password]', 'correct-Horse-battery-9'); await page.fill('input[name=passwordConfirm]', 'correct-Horse-battery-8');
+    let signupCalls = 0; page.on('request', r => { if (r.url().endsWith('/auth/signup')) signupCalls++; });
+    await page.click('button[type=submit]'); await page.getByText('Passwords don\'t match.').waitFor();
+    assert.equal(signupCalls, 0, 'nothing sent when the passwords differ');
+    assert.equal(await page.getAttribute('input[name=passwordConfirm]', 'aria-invalid'), 'true');
+    await page.fill('input[name=passwordConfirm]', 'correct-Horse-battery-9'); await page.click('button[type=submit]');
     await page.getByText('Check your email').waitFor();
     await t.flush(); const vt = t.mail.link('zoe@x.io', '/verify-email');
     await page.goto(base + '/verify-email?token=' + vt); await page.getByText('Email confirmed').waitFor();
     await page.goto(base + '/app'); await page.waitForURL(/\/login/);
     await page.fill('input[name=email]', 'zoe@x.io'); await page.fill('input[name=password]', 'correct-Horse-battery-9'); await page.click('button[type=submit]');
     await page.waitForURL(base + '/app');
+    // the organisation named at sign-up exists once the email is confirmed, and the menu shows the name
+    await page.locator('.org-list', { hasText: 'Zoe Studio' }).waitFor();
+    await page.click('#account-btn'); await page.locator('#account-menu .who', { hasText: 'Zoe Park' }).waitFor();
+    assert.equal((await page.textContent('#account-btn .avatar'))?.trim(), 'ZP'); await page.keyboard.press('Escape');
     // create an org whose NAME is an XSS attempt
     const evilName = '<img src=x onerror="window.__pwned=1">Acme';
     await page.fill('input[name=name]', evilName); await page.click('button[type=submit]');
@@ -90,8 +101,15 @@ test('E2E in Chrome: sign up, confirm, log in, create org, start a run; hostile 
     await page.reload(); await page.getByText('last used').waitFor();
     assert.ok(!(await page.content()).includes(key.slice(14)), 'not shown again');
     // members page and log out
-    await page.goto(`${base}/app/orgs/${orgId}/members`); await page.getByText('zoe@x.io').first().waitFor();
-    await page.click('text=Log out'); await page.waitForURL(/\/login/);
+    await page.goto(`${base}/app/orgs/${orgId}/members`); await page.locator('main').getByText('zoe@x.io').first().waitFor();
+    // account menu (SCOPE-17): opens from the keyboard, Esc closes it and returns focus, then Log out
+    await page.focus('#account-btn'); await page.keyboard.press('ArrowDown');
+    assert.equal(await page.getAttribute('#account-btn', 'aria-expanded'), 'true');
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('role')), 'menuitem', 'focus moves into the menu');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.isVisible('#account-menu'), false);
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'account-btn', 'focus goes back to the button');
+    await page.click('#account-btn'); await page.getByRole('menuitem', { name: 'Log out' }).click(); await page.waitForURL(/\/login/);
     assert.equal((await page.request.get(base + '/auth/me')).status(), 401);
     assert.deepEqual(dialogs, [], 'no unexpected dialogs'); assert.deepEqual(cspViolations, [], 'our own page never violates its CSP');
     assert.ok(runId);

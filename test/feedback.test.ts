@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { needsPg } from './helpers/pg.js';
 import { platform, PW } from './helpers/platform.js';
-import { parseBetaCodes } from '../src/accounts/service.js';
 
 const tick = () => new Promise(r => setTimeout(r, 50));
 const rows = async (t: any) => (await t.db.query(`select email, org_id, page, rating, message from feedback order by at, id`)).rows;
@@ -44,18 +43,21 @@ test('feedback: 10 per person per day; others unaffected; still saved when no op
   assert.equal((await rows(t)).length, 12);
 });
 
-test('E2E in Chrome: invite link pre-fills the code, sign up, log in, send feedback with a rating', { ...needsPg, skip: process.getuid?.() === 0 && 'browser needs non-root' }, async () => {
+test('E2E in Chrome: open sign-up (an old invite link still works), log in, send feedback with a rating', { ...needsPg, skip: process.getuid?.() === 0 && 'browser needs non-root' }, async () => {
   const { chromium } = await import('playwright-core');
   const port = 4982, base = `http://127.0.0.1:${port}`;
-  const t = await platform({ appUrl: base, betaCodes: parseBetaCodes('LAUNCH-2026:5'), opsEmail: 'ops@testpilot.test' } as any);
+  const t = await platform({ appUrl: base, opsEmail: 'ops@testpilot.test' } as any);
   await t.app.listen({ port, host: '127.0.0.1' });
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true });
   try {
     const page = await browser.newPage();
+    // SCOPE-19: a link shared during the beta still opens a normal sign-up page, with no code box
     await page.goto(base + '/signup?invite=LAUNCH-2026');
-    assert.equal(await page.inputValue('input[name=inviteCode]'), 'LAUNCH-2026');
-    await page.getByText('private beta').waitFor();
-    await page.fill('input[name=email]', 'tess@x.io'); await page.fill('input[name=password]', PW); await page.click('button[type=submit]');
+    await page.getByText('Free to start. No card needed.').waitFor();
+    assert.equal(await page.locator('input[name=inviteCode]').count(), 0, 'no invite code box');
+    assert.equal(await page.getByText(/private beta|invite code/i).count(), 0, 'no beta wording');
+    await page.fill('input[name=name]', 'Tess Rao'); await page.fill('input[name=email]', 'tess@x.io'); await page.fill('input[name=orgName]', 'Tess Labs');
+    await page.fill('input[name=password]', PW); await page.fill('input[name=passwordConfirm]', PW); await page.click('button[type=submit]');
     await page.getByText('Check your email').waitFor();
     await t.flush(); await page.goto(base + '/verify-email?token=' + t.mail.link('tess@x.io', '/verify-email')); await page.getByText('Email confirmed').waitFor();
     await page.goto(base + '/login'); await page.fill('input[name=email]', 'tess@x.io'); await page.fill('input[name=password]', PW); await page.click('button[type=submit]');
@@ -67,11 +69,11 @@ test('E2E in Chrome: invite link pre-fills the code, sign up, log in, send feedb
     await page.getByText('Thanks! Your feedback was sent.').waitFor();
     assert.equal(await page.locator('dialog').count(), 0, 'dialog closed');
     assert.deepEqual(await rows(t), [{ email: 'tess@x.io', org_id: null, page: '/app', rating: 4, message: 'The setup was easy.' }]);
-    // no code in the link: the field is there but empty, and signup without it is refused
+    // and a plain /signup works for anyone
     const p2 = await browser.newPage(); await p2.goto(base + '/signup');
-    assert.equal(await p2.inputValue('input[name=inviteCode]'), '');
-    await p2.fill('input[name=email]', 'nobody@x.io'); await p2.fill('input[name=password]', PW); await p2.click('button[type=submit]');
-    await p2.getByText('Enter the invite code you were given').waitFor();
+    await p2.fill('input[name=name]', 'Any Body'); await p2.fill('input[name=email]', 'anybody@x.io'); await p2.fill('input[name=orgName]', 'Anywhere');
+    await p2.fill('input[name=password]', PW); await p2.fill('input[name=passwordConfirm]', PW); await p2.click('button[type=submit]');
+    await p2.getByText('Check your email').waitFor();
   } finally { await browser.close(); await t.app.close(); }
 });
 

@@ -5,172 +5,262 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TestPilot: website testing in plain words</title>
 <meta name="description" content="Paste a link. TestPilot clicks through your website like a careful person and tells you what broke, in plain words, with screenshots.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
 <style>
-body{margin:0;background:#f6f2ea}
-a{color:#17161c}a:hover{color:#2b59c3}
-.tk{animation:tkdrop .55s cubic-bezier(.3,1.4,.5,1) both}
-@keyframes tkdrop{from{opacity:0;transform:translateY(-28px)}}
-@media (prefers-reduced-motion: reduce){.tk{animation:none}}
-.btn{transition:transform .12s, box-shadow .12s}
-.btn:hover{transform:translate(-2px,-2px);box-shadow:6px 6px 0 #17161c !important}
-.btn:active{transform:translate(2px,2px);box-shadow:0 0 0 #17161c !important}
-a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #7c5cff;outline-offset:3px}
+/* SCOPE-17: same design system as the app. Inter + IBM Plex Mono, self-hosted. */
+@font-face { font-family: "Inter"; src: url("fonts/inter-400.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Inter"; src: url("fonts/inter-ext-400.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Inter"; src: url("fonts/inter-500.woff2") format("woff2"); font-weight: 500; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Inter"; src: url("fonts/inter-ext-500.woff2") format("woff2"); font-weight: 500; font-display: swap; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Inter"; src: url("fonts/inter-600.woff2") format("woff2"); font-weight: 600 700; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Inter"; src: url("fonts/inter-ext-600.woff2") format("woff2"); font-weight: 600 700; font-display: swap; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Plex Mono"; src: url("fonts/plex-mono-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+:root {
+  --paper: #f6f7f9; --surface: #fff; --surface-2: #f3f4f6; --ink: #16181d; --ink-2: #4b5060; --ink-3: #6b7080;
+  --line: #e6e8ec; --edge: #d6d9df; --accent: #4f51c0; --accent-hover: #4244a8; --accent-tint: #eef0fb; --navy: #17181b;
+  --ok: #12704a; --ok-t: #ebf6f0; --ok-l: #bfe2cf; --bad: #b3261e; --bad-t: #fdefed; --bad-l: #f3c9c4;
+  --warn: #8f5a0b; --warn-t: #fdf5e6; --warn-l: #eed7a8; --info: #4547b5; --info-t: #eef0fb; --info-l: #d0d2f2;
+  --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; --mono: "Plex Mono", ui-monospace, Menlo, monospace;
+  --elev: 0 1px 2px rgba(16, 18, 27, .04); --float: 0 16px 32px -12px rgba(16, 18, 27, .14), 0 1px 3px rgba(16, 18, 27, .05);
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+body { margin: 0; background: var(--surface); color: var(--ink); font: 16px/1.6 var(--sans); font-feature-settings: 'cv11', 'ss01'; -webkit-font-smoothing: antialiased; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 3px; }
+a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1, h2, h3 { margin: 0; font-weight: 600; color: var(--ink); }
+p { margin: 0; }
+code, .mono { font-family: var(--mono); font-size: .875em; }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 0 32px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 0 18px; border-radius: 6px; border: 1px solid var(--edge);
+  background: var(--surface); color: var(--ink); font: 500 15px/1 var(--sans); cursor: pointer; text-decoration: none; white-space: nowrap; box-shadow: var(--elev); transition: background .12s, border-color .12s; }
+.btn:hover { background: var(--surface-2); text-decoration: none; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn.sm { min-height: 36px; padding: 0 14px; font-size: 14px; }
+
+/* chips */
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface-2);
+  color: var(--ink-2); font: 500 12px/1.3 var(--sans); white-space: nowrap; }
+.chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.chip.bad { color: var(--bad); background: var(--bad-t); border-color: var(--bad-l); }
+.chip.warn { color: var(--warn); background: var(--warn-t); border-color: var(--warn-l); }
+.chip.info { color: var(--info); background: var(--info-t); border-color: var(--info-l); }
+.chip.ok { color: var(--ok); background: var(--ok-t); border-color: var(--ok-l); }
+
+/* header */
+.top { position: sticky; top: 0; z-index: 10; background: rgba(255, 255, 255, .9); backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--line); }
+.top nav { display: flex; align-items: center; gap: 28px; height: 64px; }
+.logo { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font-weight: 600; font-size: 17px; letter-spacing: -0.01em; }
+.logo:hover { text-decoration: none; }
+.links { display: flex; gap: 24px; flex: 1; }
+.links a, .login { color: var(--ink-2); font-size: 15px; font-weight: 500; }
+.links a:hover, .login:hover { color: var(--ink); text-decoration: none; }
+
+/* hero */
+.hero { background: var(--paper); border-bottom: 1px solid var(--line); overflow: hidden; }
+.hero .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 64px; align-items: center; padding-top: 88px; padding-bottom: 96px; }
+.hero h1 { font-size: clamp(34px, 3.8vw, 48px); line-height: 1.1; letter-spacing: -0.025em; max-width: 16ch; }
+.lead { margin-top: 22px; font-size: 18px; line-height: 1.65; color: var(--ink-2); max-width: 52ch; }
+.join { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+.join .btn { min-height: 46px; padding: 0 22px; }
+.note { margin-top: 14px; font-size: 14px; color: var(--ink-3); }
+
+/* product preview */
+.report { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--float); overflow: hidden; }
+.report-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+.report-head strong { font-size: 15px; font-weight: 600; }
+.report-head .mono { color: var(--ink-3); font-size: 12.5px; }
+.report-stats { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--line); }
+.report-stats div { padding: 12px 20px; border-right: 1px solid var(--line); }
+.report-stats div:last-child { border-right: 0; }
+.report-stats span { display: block; font-size: 12px; color: var(--ink-3); }
+.report-stats b { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.report-stats b.bad { color: var(--bad); }
+.finding { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 14px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+.finding:last-child { border-bottom: 0; }
+.finding .chip { justify-self: start; align-self: start; margin-top: 1px; }
+.finding strong { display: block; font-size: 15px; font-weight: 600; line-height: 1.4; }
+.finding p { margin-top: 4px; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; color: var(--ink-2); }
+.finding.done strong { color: var(--ink-2); font-weight: 500; }
+
+/* sections */
+section { scroll-margin-top: 72px; }
+.band { padding: 104px 0; }
+.band + .band { border-top: 1px solid var(--line); }
+.band h2 { font-size: clamp(26px, 2.6vw, 32px); line-height: 1.2; letter-spacing: -0.02em; max-width: 30ch; }
+.intro { margin-top: 14px; max-width: 60ch; font-size: 17px; color: var(--ink-2); }
+
+/* checks: one sheet with hairlines, not a pile of cards */
+.checks { margin-top: 48px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--line); gap: 1px; }
+.check { background: var(--surface); padding: 26px 24px 24px; display: flex; flex-direction: column; gap: 8px; }
+.check h3 { font-size: 16px; }
+.check p { font-size: 14.5px; line-height: 1.6; color: var(--ink-2); flex: 1; }
+.check .eg { flex: 0; margin-top: 10px; padding-top: 12px; border-top: 1px dashed var(--line); font: 400 12.5px/1.4 var(--mono); color: var(--ink-3); }
+
+/* steps: a real sequence, so numbered */
+.steps { list-style: none; margin: 48px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; counter-reset: s; }
+.steps li { position: relative; padding-top: 28px; border-top: 1px solid var(--edge); }
+.steps .n { position: absolute; top: -14px; left: 0; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--accent-tint); color: var(--accent); border: 1px solid #d0d2f2; font-size: 13px; font-weight: 600; box-shadow: 0 0 0 6px var(--surface); }
+.steps h3 { font-size: 19px; margin-bottom: 8px; }
+.steps p { color: var(--ink-2); font-size: 15.5px; }
+
+/* tour */
+#tour { background: var(--paper); }
+#tour-video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; margin-top: 36px; background: #17181b; border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--float); }
+.chapters { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 8px; }
+.chapters button { display: inline-flex; gap: 8px; align-items: baseline; padding: 7px 12px; border: 1px solid var(--edge); border-radius: 99px; background: var(--surface); color: var(--ink); font: 500 14px var(--sans); cursor: pointer; box-shadow: var(--elev); }
+.chapters button:hover { border-color: var(--accent); color: var(--accent); }
+.chapters span { font: 400 12.5px var(--mono); color: var(--ink-3); }
+
+/* pull requests */
+.split { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 64px; align-items: center; }
+.comment { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: var(--float); overflow: hidden; }
+.comment-head { display: flex; align-items: center; gap: 10px; padding: 12px 18px; background: var(--surface-2); border-bottom: 1px solid var(--line); font-size: 14px; color: var(--ink-3); }
+.comment-head strong { color: var(--ink); font-weight: 600; }
+.avatar { width: 24px; height: 24px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; }
+.comment-body { padding: 18px; }
+.comment-body > p { font-weight: 600; margin-bottom: 12px; }
+.line { display: grid; grid-template-columns: 18px 1fr; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14.5px; color: var(--ink-2); }
+.dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 8px; }
+.dot.bad { background: var(--bad); } .dot.warn { background: #d08a1c; } .dot.ok { background: var(--ok); }
+
+/* safety: the one dark band */
+#safety { background: var(--navy); color: #a9abb4; }
+#safety h2 { color: #fff; }
+#safety .intro { color: #a9abb4; }
+.rules { list-style: none; margin: 48px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .1); border-radius: 10px; overflow: hidden; }
+.rules li { background: var(--navy); padding: 28px; font-size: 15.5px; line-height: 1.65; }
+.rules strong { display: block; margin-bottom: 6px; color: #fff; font-size: 16px; font-weight: 600; }
+
+/* call to action */
+.cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 32px; padding: 40px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.cta .intro { max-width: 56ch; }
+.cta-actions { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+
+/* footer */
+footer { border-top: 1px solid var(--line); }
+footer .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; padding-top: 28px; padding-bottom: 28px; font-size: 14px; color: var(--ink-3); }
+footer .grow { flex: 1; }
+footer a { color: var(--ink-2); }
+
+@media (max-width: 1000px) {
+  .hero .wrap, .split { grid-template-columns: minmax(0, 1fr); gap: 48px; }
+  .hero .wrap { padding-top: 56px; padding-bottom: 64px; }
+  .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .steps { grid-template-columns: minmax(0, 1fr); gap: 44px; }
+  .links { display: none; }
+  .top nav { justify-content: space-between; }
+}
+@media (max-width: 600px) {
+  .wrap { padding: 0 20px; }
+  .band { padding: 72px 0; }
+  .join { flex-direction: column; }
+  .checks, .rules { grid-template-columns: minmax(0, 1fr); }
+  .report-stats { grid-template-columns: repeat(2, 1fr); }
+  .report-stats div:nth-child(2) { border-right: 0; }
+  .report-stats div:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+  .finding { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .cta { padding: 24px; }
+  .top .login { display: none; }
+}
 </style>
 </head>
 <body>
-<div style="min-height: 100vh; background: #f6f2ea; color: #17161c; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 17px; line-height: 1.55">
 
-<header style="border-bottom: 2px solid #17161c; background: #fffdf8">
-<nav style="max-width: 1240px; margin: 0 auto; padding: 14px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px">
-<a href="/" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #17161c">
-<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="1" y="1" width="32" height="32" rx="6" fill="#d4f28a" stroke="#17161c" stroke-width="2"></rect><path d="M8 18l18-9-6 17-4-6-8-2z" fill="#fffdf8" stroke="#17161c" stroke-width="2" stroke-linejoin="round"></path></svg>
-<span style="font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 22px; letter-spacing: -0.02em">TestPilot</span>
+<header class="top">
+<nav class="wrap">
+<a href="/" class="logo">
+<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="6" fill="#4f51c0"></rect><path d="M7 14.5l14-7-4.7 13.3-3.1-4.7-6.2-1.6z" fill="#fff"></path></svg>
+<span>TestPilot</span>
 </a>
-<div style="display: flex; flex-wrap: wrap; gap: 6px 22px; flex: 1 1 auto; font-weight: 500; font-size: 15px">
-<a href="#checks" style="text-decoration: none">What it checks</a>
-<a href="#how" style="text-decoration: none">How it works</a>
-<a href="#tour" style="text-decoration: none">Watch the tour</a>
-<a href="#safety" style="text-decoration: none">Safety</a>
+<div class="links">
+<a href="#checks">What it checks</a>
+<a href="#how">How it works</a>
+<a href="#tour">Watch the tour</a>
+<a href="#safety">Safety</a>
 </div>
-<a href="https://app.testpilot.ai.id/login" style="font-weight: 500; font-size: 15px; text-decoration: none">Log in</a>
-<a href="#join" class="btn" style="background: #d4f28a; border: 2px solid #17161c; border-radius: 6px; box-shadow: 4px 4px 0 #17161c; padding: 10px 18px; font-weight: 600; font-size: 15px; text-decoration: none; color: #17161c">Join the beta</a>
+<a href="https://app.testpilot.ai.id/login" class="login">Log in</a>
+<a href="https://app.testpilot.ai.id/signup" class="btn primary sm">Sign up free</a>
 </nav>
 </header>
 
-<section style="max-width: 1240px; margin: 0 auto; padding: 72px 24px 88px; display: flex; flex-wrap: wrap; gap: 56px; align-items: center">
-<div style="flex: 1 1 520px; min-width: 0">
-<h1 style="margin: 0 0 24px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(44px, 6.4vw, 88px); line-height: 0.98; letter-spacing: -0.035em">Paste a link. Get back what’s broken, in plain words.</h1>
-<p style="margin: 0 0 32px; max-width: 34em; font-size: 19px; color: #4c4955">TestPilot clicks through your website like a careful person would: every page, every form, every phone size. Then it tells you what broke, with a screenshot to prove it. No QA team, no test code.</p>
-<form id="join" action="https://docs.google.com/forms/d/e/1FAIpQLSdu2BPNQYDCKWralG676-BLsAuMdw75GyhUvjXWuZlIOGJHOQ/viewform" method="get" target="_blank" style="scroll-margin-top: 120px; display: flex; flex-wrap: wrap; gap: 12px; max-width: 560px">
-<label for="site" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Your website address</label>
-<input type="hidden" name="usp" value="pp_url">
-<input id="site" name="entry.1784148138" type="url" required placeholder="https://yourshop.com" style="flex: 1 1 260px; min-width: 0; height: 56px; box-sizing: border-box; padding: 0 16px; font: inherit; font-size: 17px; background: #fffdf8; color: #17161c; border: 2px solid #17161c; border-radius: 6px">
-<button type="submit" class="btn" style="height: 56px; padding: 0 24px; font: inherit; font-weight: 600; font-size: 17px; background: #d4f28a; color: #17161c; border: 2px solid #17161c; border-radius: 6px; box-shadow: 4px 4px 0 #17161c; cursor: pointer">Request an invite</button>
-</form>
-<p style="margin: 14px 0 0; font-size: 15px; color: #4c4955">Free during the beta. Already have an invite code? <a href="https://app.testpilot.ai.id/signup">Sign up</a></p>
+<section class="hero">
+<div class="wrap">
+<div>
+<h1>Paste a link. Get back what’s broken, in plain words.</h1>
+<p class="lead">TestPilot clicks through your website like a careful person would: every page, every form, every phone size. Then it tells you what broke, with a screenshot to prove it. No QA team, no test code.</p>
+<div class="join">
+<a href="https://app.testpilot.ai.id/signup" class="btn primary">Create a free account</a>
+<a href="#tour" class="btn">Watch the tour</a>
+</div>
+<p class="note">Free during the beta. No card needed. Already have an account? <a href="https://app.testpilot.ai.id/login">Log in</a></p>
 </div>
 
-<div aria-label="Example results from a TestPilot run" role="img" style="flex: 1 1 440px; min-width: 0; display: flex; flex-direction: column; gap: 14px; max-width: 520px">
-<div class="tk" style="animation-delay: .15s">
-<div style="transform: rotate(-1.5deg); background: #ffb3a3; border: 2px solid #17161c; border-radius: 10px; box-shadow: 6px 6px 0 #17161c; padding: 18px 20px">
-<div style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline"><strong style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 22px; line-height: 1.15">The Pay button does nothing on iPhone</strong><span style="flex: none; border: 2px solid #17161c; border-radius: 99px; padding: 1px 10px; font-size: 13px; font-weight: 600; background: #fffdf8">Major</span></div>
-<p style="margin: 8px 0 0; font-family: 'IBM Plex Mono', monospace; font-size: 13.5px; line-height: 1.5">Tapped “Pay ₹1,499” on /checkout (iPhone 15)<br>No request was sent<br>Console: TypeError: cart.total is undefined</p>
-</div></div>
-<div class="tk" style="animation-delay: .35s">
-<div style="transform: rotate(1deg); margin-left: 28px; background: #ffe48f; border: 2px solid #17161c; border-radius: 10px; box-shadow: 6px 6px 0 #17161c; padding: 18px 20px">
-<div style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline"><strong style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 22px; line-height: 1.15">Cart total shows “₹NaN”</strong><span style="flex: none; border: 2px solid #17161c; border-radius: 99px; padding: 1px 10px; font-size: 13px; font-weight: 600; background: #fffdf8">Warning</span></div>
-<p style="margin: 8px 0 0; font-family: 'IBM Plex Mono', monospace; font-size: 13.5px">/cart, after removing the last item</p>
-</div></div>
-<div class="tk" style="animation-delay: .55s">
-<div style="transform: rotate(-0.5deg); margin-right: 20px; background: #d3c8ff; border: 2px solid #17161c; border-radius: 10px; box-shadow: 6px 6px 0 #17161c; padding: 18px 20px">
-<div style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline"><strong style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 22px; line-height: 1.15">Search box has no label for screen readers</strong><span style="flex: none; border: 2px solid #17161c; border-radius: 99px; padding: 1px 10px; font-size: 13px; font-weight: 600; background: #fffdf8">Access</span></div>
-<p style="margin: 8px 0 0; font-family: 'IBM Plex Mono', monospace; font-size: 13.5px">WCAG 4.1.2, on 14 pages</p>
-</div></div>
-<div class="tk" style="animation-delay: .75s">
-<div style="transform: rotate(1.5deg); margin-left: 52px; background: #b8ecc9; border: 2px solid #17161c; border-radius: 10px; box-shadow: 6px 6px 0 #17161c; padding: 18px 20px">
-<div style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline"><strong style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 22px; line-height: 1.15">Login with an email code works</strong><span style="flex: none; border: 2px solid #17161c; border-radius: 99px; padding: 1px 10px; font-size: 13px; font-weight: 600; background: #fffdf8">Passed</span></div>
-<p style="margin: 8px 0 0; font-family: 'IBM Plex Mono', monospace; font-size: 13.5px">Code arrived in 4 s, accepted once, refused when reused</p>
-</div></div>
+<div class="report" aria-label="Example results from a TestPilot run" role="img">
+<div class="report-head"><strong>Run report</strong><span class="mono">yourshop.com · 2 min ago</span></div>
+<div class="report-stats">
+<div><span>Major</span><b class="bad">1</b></div>
+<div><span>Warnings</span><b>2</b></div>
+<div><span>Pages</span><b>38</b></div>
+<div><span>Passed checks</span><b>214</b></div>
 </div>
-</section>
-
-<section id="checks" style="border-top: 2px solid #17161c; border-bottom: 2px solid #17161c; background: #fffdf8">
-<div style="max-width: 1240px; margin: 0 auto; padding: 80px 24px">
-<h2 style="margin: 0 0 12px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(34px, 4vw, 52px); line-height: 1.05; letter-spacing: -0.03em">One run checks all of this</h2>
-<p style="margin: 0 0 40px; max-width: 36em; color: #4c4955">Each finding comes with what TestPilot did, what it saw, and a screenshot. False alarms count as bugs on our side.</p>
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); border-top: 2px solid #17161c; border-left: 2px solid #17161c">
-
-<div style="border-right: 2px solid #17161c; border-bottom: 2px solid #17161c; padding: 24px; display: flex; flex-direction: column; gap: 10px; min-height: 150px">
-<h3 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 23px; line-height: 1.15; letter-spacing: -0.01em">Pages and links</h3>
-<p style="margin: 0; font-size: 15.5px; color: #4c4955">Broken links, error pages, crashes and console errors on every page it can reach.</p>
-<p style="margin: auto 0 0; align-self: flex-start; background: #ffb3a3; border: 2px solid #17161c; border-radius: 6px; padding: 4px 10px; font-family: 'IBM Plex Mono', monospace; font-size: 13px">404 on /blog/old-post</p>
-</div>
-
-<div style="border-right: 2px solid #17161c; border-bottom: 2px solid #17161c; padding: 24px; display: flex; flex-direction: column; gap: 10px; min-height: 150px">
-<h3 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 23px; line-height: 1.15; letter-spacing: -0.01em">Forms</h3>
-<p style="margin: 0; font-size: 15.5px; color: #4c4955">Missing validation, confusing errors, and fields that accept anything.</p>
-<p style="margin: auto 0 0; align-self: flex-start; background: #ffe48f; border: 2px solid #17161c; border-radius: 6px; padding: 4px 10px; font-family: 'IBM Plex Mono', monospace; font-size: 13px">Email field takes “abc”</p>
-</div>
-
-<div style="border-right: 2px solid #17161c; border-bottom: 2px solid #17161c; padding: 24px; display: flex; flex-direction: column; gap: 10px; min-height: 150px">
-<h3 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 23px; line-height: 1.15; letter-spacing: -0.01em">Accessibility</h3>
-<p style="margin: 0; font-size: 15.5px; color: #4c4955">Screen-reader labels, contrast and keyboard use, to WCAG A and AA.</p>
-<p style="margin: auto 0 0; align-self: flex-start; background: #d3c8ff; border: 2px solid #17161c; border-radius: 6px; padding: 4px 10px; font-family: 'IBM Plex Mono', monospace; font-size: 13px">Button has no name</p>
-</div>
-
-<div style="border-right: 2px solid #17161c; border-bottom: 2px solid #17161c; padding: 24px; display: flex; flex-direction: column; gap: 10px; min-height: 150px">
-<h3 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 23px; line-height: 1.15; letter-spacing: -0.01em">Every screen size</h3>
-<p style="margin: 0; font-size: 15.5px; color: #4c4955">Screenshots on phones, tablets and desktop, compared with last time.</p>
-<p style="margin: auto 0 0; align-self: flex-start; background: #b9e0ff; border: 2px solid #17161c; border-radius: 6px; padding: 4px 10px; font-family: 'IBM Plex Mono', monospace; font-size: 13px">Menu moved 40px on iPad</p>
-</div>
-
-<div style="border-right: 2px solid #17161c; border-bottom: 2px solid #17161c; padding: 24px; display: flex; flex-direction: column; gap: 10px; min-height: 150px">
-<h3 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 23px; line-height: 1.15; letter-spacing: -0.01em">Behind your login</h3>
-<p style="margin: 0; font-size: 15.5px; color: #4c4955">Signs in with a password, an email code or an authenticator app.</p>
-<p style="margin: auto 0 0; align-self: flex-start; background: #b8ecc9; border: 2px solid #17161c; border-radius: 6px; padding: 4px 10px; font-family: 'IBM Plex Mono', monospace; font-size: 13px">Logged in with OTP</p>
-</div>
-
-<div style="border-right: 2px solid #17161c; border-bottom: 2px solid #17161c; padding: 24px; display: flex; flex-direction: column; gap: 10px; min-height: 150px">
-<h3 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 23px; line-height: 1.15; letter-spacing: -0.01em">Your API</h3>
-<p style="margin: 0; font-size: 15.5px; color: #4c4955">Wrong status codes, data leaking to the wrong user, weak tokens.</p>
-<p style="margin: auto 0 0; align-self: flex-start; background: #ffb3a3; border: 2px solid #17161c; border-radius: 6px; padding: 4px 10px; font-family: 'IBM Plex Mono', monospace; font-size: 13px">User A can read user B</p>
-</div>
-
-<div style="border-right: 2px solid #17161c; border-bottom: 2px solid #17161c; padding: 24px; display: flex; flex-direction: column; gap: 10px; min-height: 150px">
-<h3 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 23px; line-height: 1.15; letter-spacing: -0.01em">Speed and search</h3>
-<p style="margin: 0; font-size: 15.5px; color: #4c4955">Slow pages, layout jumps, missing titles and descriptions.</p>
-<p style="margin: auto 0 0; align-self: flex-start; background: #ffe48f; border: 2px solid #17161c; border-radius: 6px; padding: 4px 10px; font-family: 'IBM Plex Mono', monospace; font-size: 13px">Home page LCP 4.1 s</p>
-</div>
-
-<div style="border-right: 2px solid #17161c; border-bottom: 2px solid #17161c; padding: 24px; display: flex; flex-direction: column; gap: 10px; min-height: 150px">
-<h3 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 23px; line-height: 1.15; letter-spacing: -0.01em">Content mistakes</h3>
-<p style="margin: 0; font-size: 15.5px; color: #4c4955">“undefined”, “NaN”, lorem ipsum and doubled words that slipped into production.</p>
-<p style="margin: auto 0 0; align-self: flex-start; background: #ffd2b0; border: 2px solid #17161c; border-radius: 6px; padding: 4px 10px; font-family: 'IBM Plex Mono', monospace; font-size: 13px">“the the” on /about</p>
-</div>
-
+<div class="finding"><span class="chip bad">Major</span><div><strong>The Pay button does nothing on iPhone</strong><p>Tapped “Pay ₹1,499” on /checkout (iPhone 15)<br>No request was sent<br>Console: TypeError: cart.total is undefined</p></div></div>
+<div class="finding"><span class="chip warn">Warning</span><div><strong>Cart total shows “₹NaN”</strong><p>/cart, after removing the last item</p></div></div>
+<div class="finding"><span class="chip info">Accessibility</span><div><strong>Search box has no label for screen readers</strong><p>WCAG 4.1.2, on 14 pages</p></div></div>
+<div class="finding done"><span class="chip ok">Passed</span><div><strong>Login with an email code works</strong><p>Code arrived in 4 s, accepted once, refused when reused</p></div></div>
 </div>
 </div>
 </section>
 
-<section id="how" style="max-width: 1240px; margin: 0 auto; padding: 88px 24px">
-<h2 style="margin: 0 0 40px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(34px, 4vw, 52px); line-height: 1.05; letter-spacing: -0.03em">From link to report in three steps</h2>
-<ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 24px">
-<li style="flex: 1 1 300px; background: #fffdf8; border: 2px solid #17161c; border-radius: 10px; box-shadow: 4px 4px 0 #17161c; padding: 28px">
-<div aria-hidden="true" style="width: 52px; height: 52px; display: grid; place-items: center; background: #d4f28a; border: 2px solid #17161c; border-radius: 99px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 26px">1</div>
-<h3 style="margin: 18px 0 8px; font-family: 'Bricolage Grotesque', sans-serif; font-size: 26px; line-height: 1.15">Add your site</h3>
-<p style="margin: 0; color: #4c4955">Give it a web address. Optionally add a test login, your API spec, or what to check in plain English: “buy the cheapest shoe and pay with UPI”.</p>
-</li>
-<li style="flex: 1 1 300px; background: #fffdf8; border: 2px solid #17161c; border-radius: 10px; box-shadow: 4px 4px 0 #17161c; padding: 28px">
-<div aria-hidden="true" style="width: 52px; height: 52px; display: grid; place-items: center; background: #b9e0ff; border: 2px solid #17161c; border-radius: 99px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 26px">2</div>
-<h3 style="margin: 18px 0 8px; font-family: 'Bricolage Grotesque', sans-serif; font-size: 26px; line-height: 1.15">TestPilot tests it</h3>
-<p style="margin: 0; color: #4c4955">It runs in its own sealed browser, on desktop and phone sizes, logging in with email codes when it needs to. It only reads unless you allow more.</p>
-</li>
-<li style="flex: 1 1 300px; background: #fffdf8; border: 2px solid #17161c; border-radius: 10px; box-shadow: 4px 4px 0 #17161c; padding: 28px">
-<div aria-hidden="true" style="width: 52px; height: 52px; display: grid; place-items: center; background: #b8ecc9; border: 2px solid #17161c; border-radius: 99px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 26px">3</div>
-<h3 style="margin: 18px 0 8px; font-family: 'Bricolage Grotesque', sans-serif; font-size: 26px; line-height: 1.15">Read what broke</h3>
-<p style="margin: 0; color: #4c4955">Get a report anyone on the team can read, a PDF to share, and a comment on every pull request in GitHub, GitLab or Bitbucket.</p>
-</li>
+<section id="checks" class="band">
+<div class="wrap">
+<h2>One run checks all of this</h2>
+<p class="intro">Each finding comes with what TestPilot did, what it saw, and a screenshot. False alarms count as bugs on our side.</p>
+<div class="checks">
+<div class="check"><h3>Pages and links</h3><p>Broken links, error pages, crashes and console errors on every page it can reach.</p><p class="eg">404 on /blog/old-post</p></div>
+<div class="check"><h3>Forms</h3><p>Missing validation, confusing errors, and fields that accept anything.</p><p class="eg">Email field takes “abc”</p></div>
+<div class="check"><h3>Accessibility</h3><p>Screen-reader labels, contrast and keyboard use, to WCAG A and AA.</p><p class="eg">Button has no name</p></div>
+<div class="check"><h3>Every screen size</h3><p>Screenshots on phones, tablets and desktop, compared with last time.</p><p class="eg">Menu moved 40px on iPad</p></div>
+<div class="check"><h3>Behind your login</h3><p>Signs in with a password, an email code or an authenticator app.</p><p class="eg">Logged in with OTP</p></div>
+<div class="check"><h3>Your API</h3><p>Wrong status codes, data leaking to the wrong user, weak tokens.</p><p class="eg">User A can read user B</p></div>
+<div class="check"><h3>Speed and search</h3><p>Slow pages, layout jumps, missing titles and descriptions.</p><p class="eg">Home page LCP 4.1 s</p></div>
+<div class="check"><h3>Content mistakes</h3><p>“undefined”, “NaN”, lorem ipsum and doubled words that slipped into production.</p><p class="eg">“the the” on /about</p></div>
+</div>
+</div>
+</section>
+
+<section id="how" class="band">
+<div class="wrap">
+<h2>From link to report in three steps</h2>
+<ol class="steps">
+<li><span class="n" aria-hidden="true">1</span><h3>Add your site</h3><p>Give it a web address. Optionally add a test login, your API spec, or what to check in plain English: “buy the cheapest shoe and pay with UPI”.</p></li>
+<li><span class="n" aria-hidden="true">2</span><h3>TestPilot tests it</h3><p>It runs in its own sealed browser, on desktop and phone sizes, logging in with email codes when it needs to. It only reads unless you allow more.</p></li>
+<li><span class="n" aria-hidden="true">3</span><h3>Read what broke</h3><p>Get a report anyone on the team can read, a PDF to share, and a comment on every pull request in GitHub, GitLab or Bitbucket.</p></li>
 </ol>
+</div>
 </section>
 
-<section id="tour" style="max-width: 1240px; margin: 0 auto; padding: 0 24px 88px; scroll-margin-top: 24px">
-<h2 style="margin: 0 0 12px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(34px, 4vw, 52px); line-height: 1.05; letter-spacing: -0.03em">Watch the full tour</h2>
-<p style="margin: 0 0 28px; max-width: 720px; font-size: 18px; color: #4c4955">Fourteen minutes, with narration and captions: sign up, run a test, add your own tests, read the results, compare releases and check every pull request.</p>
-<video id="tour-video" controls playsinline preload="none" poster="media/testpilot-tutorial-poster.webp" width="1280" height="720" aria-label="TestPilot tutorial video, 13 minutes 50 seconds, with narration and captions" style="display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #f6f2ea; border: 2px solid #17161c; border-radius: 10px; box-shadow: 4px 4px 0 #17161c">
+<section id="tour" class="band">
+<div class="wrap">
+<h2>Watch the full tour</h2>
+<p class="intro">Fourteen minutes, with narration and captions: sign up, run a test, add your own tests, read the results, compare releases and check every pull request.</p>
+<video id="tour-video" controls playsinline preload="none" poster="media/testpilot-tutorial-poster.webp" width="1280" height="720" aria-label="TestPilot tutorial video, 13 minutes 50 seconds, with narration and captions">
 <source src="media/testpilot-tutorial-720p.mp4" type="video/mp4">
 Your browser can't play this video.
 </video>
-<div role="group" aria-label="Jump to a chapter" style="margin-top: 20px; display: flex; flex-wrap: wrap; gap: 10px">
-<button type="button" data-t="129" aria-label="Play from Quick run, 2:09" style="background: #fffdf8; border: 2px solid #17161c; border-radius: 99px; box-shadow: 2px 2px 0 #17161c; padding: 8px 14px; font: inherit; font-weight: 500; font-size: 15px; color: #17161c; cursor: pointer">Quick run <span style="color: #6b6577">2:09</span></button>
-<button type="button" data-t="233" aria-label="Play from Projects, 3:53" style="background: #fffdf8; border: 2px solid #17161c; border-radius: 99px; box-shadow: 2px 2px 0 #17161c; padding: 8px 14px; font: inherit; font-weight: 500; font-size: 15px; color: #17161c; cursor: pointer">Projects <span style="color: #6b6577">3:53</span></button>
-<button type="button" data-t="268" aria-label="Play from Tests, 4:28" style="background: #fffdf8; border: 2px solid #17161c; border-radius: 99px; box-shadow: 2px 2px 0 #17161c; padding: 8px 14px; font: inherit; font-weight: 500; font-size: 15px; color: #17161c; cursor: pointer">Tests <span style="color: #6b6577">4:28</span></button>
-<button type="button" data-t="390" aria-label="Play from Project results, 6:30" style="background: #fffdf8; border: 2px solid #17161c; border-radius: 99px; box-shadow: 2px 2px 0 #17161c; padding: 8px 14px; font: inherit; font-weight: 500; font-size: 15px; color: #17161c; cursor: pointer">Project results <span style="color: #6b6577">6:30</span></button>
-<button type="button" data-t="461" aria-label="Play from Compare releases, 7:41" style="background: #fffdf8; border: 2px solid #17161c; border-radius: 99px; box-shadow: 2px 2px 0 #17161c; padding: 8px 14px; font: inherit; font-weight: 500; font-size: 15px; color: #17161c; cursor: pointer">Compare releases <span style="color: #6b6577">7:41</span></button>
-<button type="button" data-t="526" aria-label="Play from Pull requests, 8:46" style="background: #fffdf8; border: 2px solid #17161c; border-radius: 99px; box-shadow: 2px 2px 0 #17161c; padding: 8px 14px; font: inherit; font-weight: 500; font-size: 15px; color: #17161c; cursor: pointer">Pull requests <span style="color: #6b6577">8:46</span></button>
-<button type="button" data-t="547" aria-label="Play from API testing, 9:07" style="background: #fffdf8; border: 2px solid #17161c; border-radius: 99px; box-shadow: 2px 2px 0 #17161c; padding: 8px 14px; font: inherit; font-weight: 500; font-size: 15px; color: #17161c; cursor: pointer">API testing <span style="color: #6b6577">9:07</span></button>
+<div class="chapters" role="group" aria-label="Jump to a chapter">
+<button type="button" data-t="129" aria-label="Play from Quick run, 2:09">Quick run <span>2:09</span></button>
+<button type="button" data-t="233" aria-label="Play from Projects, 3:53">Projects <span>3:53</span></button>
+<button type="button" data-t="268" aria-label="Play from Tests, 4:28">Tests <span>4:28</span></button>
+<button type="button" data-t="390" aria-label="Play from Project results, 6:30">Project results <span>6:30</span></button>
+<button type="button" data-t="461" aria-label="Play from Compare releases, 7:41">Compare releases <span>7:41</span></button>
+<button type="button" data-t="526" aria-label="Play from Pull requests, 8:46">Pull requests <span>8:46</span></button>
+<button type="button" data-t="547" aria-label="Play from API testing, 9:07">API testing <span>9:07</span></button>
 </div>
 <script>
 document.querySelectorAll('#tour [data-t]').forEach(function (b) {
@@ -185,72 +275,67 @@ document.querySelectorAll('#tour [data-t]').forEach(function (b) {
   });
 });
 </script>
-</section>
-
-<section style="max-width: 1240px; margin: 0 auto; padding: 0 24px 88px; display: flex; flex-wrap: wrap; gap: 48px; align-items: center">
-<div style="flex: 1 1 380px; min-width: 0">
-<h2 style="margin: 0 0 16px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(34px, 4vw, 52px); line-height: 1.05; letter-spacing: -0.03em">Catch it before it’s merged</h2>
-<p style="margin: 0; max-width: 30em; color: #4c4955">Connect GitHub in one click. Every pull request gets tested against its preview, and TestPilot leaves one comment that updates as you push. Pull requests from forks are always tested read-only.</p>
-</div>
-<div style="flex: 1 1 520px; min-width: 0; background: #fffdf8; border: 2px solid #17161c; border-radius: 10px; box-shadow: 6px 6px 0 #17161c; overflow: hidden">
-<div style="display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-bottom: 2px solid #17161c; background: #ede7db; font-size: 14px">
-<span aria-hidden="true" style="width: 24px; height: 24px; border-radius: 99px; background: #d4f28a; border: 2px solid #17161c"></span>
-<strong>testpilot</strong><span style="color: #4c4955">commented on pull request #214</span>
-</div>
-<div style="padding: 20px 22px; display: flex; flex-direction: column; gap: 12px">
-<p style="margin: 0; font-weight: 600; font-size: 18px">2 new problems since the main branch</p>
-<div style="display: flex; gap: 10px; align-items: flex-start"><span style="flex: none; margin-top: 3px; width: 14px; height: 14px; background: #ffb3a3; border: 2px solid #17161c; border-radius: 3px"></span><span>Signup form accepts an empty phone number on <code style="font-family: 'IBM Plex Mono', monospace; font-size: 14px">/register</code></span></div>
-<div style="display: flex; gap: 10px; align-items: flex-start"><span style="flex: none; margin-top: 3px; width: 14px; height: 14px; background: #ffe48f; border: 2px solid #17161c; border-radius: 3px"></span><span>Header overlaps the menu on Pixel 7, landscape: see the before and after</span></div>
-<div style="display: flex; gap: 10px; align-items: flex-start"><span style="flex: none; margin-top: 3px; width: 14px; height: 14px; background: #b8ecc9; border: 2px solid #17161c; border-radius: 3px"></span><span>38 pages and 112 API calls checked with nothing else new</span></div>
-</div>
 </div>
 </section>
 
-<section id="safety" style="border-top: 2px solid #17161c; border-bottom: 2px solid #17161c; background: #d3c8ff">
-<div style="max-width: 1240px; margin: 0 auto; padding: 88px 24px; display: flex; flex-wrap: wrap; gap: 48px">
-<div style="flex: 1 1 360px; min-width: 0">
-<h2 style="margin: 0 0 16px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(38px, 4.6vw, 64px); line-height: 1; letter-spacing: -0.035em">Safe to point at your live site</h2>
-<p style="margin: 0; max-width: 26em">TestPilot is built to find problems without causing any. These rules can’t be switched off by accident.</p>
+<section class="band">
+<div class="wrap split">
+<div>
+<h2>Catch it before it’s merged</h2>
+<p class="intro">Connect GitHub in one click. Every pull request gets tested against its preview, and TestPilot leaves one comment that updates as you push. Pull requests from forks are always tested read-only.</p>
 </div>
-<ul style="flex: 1 1 520px; min-width: 0; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px">
-<li style="background: #fffdf8; border: 2px solid #17161c; border-radius: 10px; padding: 20px"><strong style="display: block; margin-bottom: 6px; font-family: 'Bricolage Grotesque', sans-serif; font-size: 20px">Read-only by default</strong>It won’t submit forms, place orders or delete anything until you prove you own the domain and turn on deeper tests.</li>
-<li style="background: #fffdf8; border: 2px solid #17161c; border-radius: 10px; padding: 20px"><strong style="display: block; margin-bottom: 6px; font-family: 'Bricolage Grotesque', sans-serif; font-size: 20px">Cleans up after itself</strong>It only ever deletes what it created, and puts back anything a test changed.</li>
-<li style="background: #fffdf8; border: 2px solid #17161c; border-radius: 10px; padding: 20px"><strong style="display: block; margin-bottom: 6px; font-family: 'Bricolage Grotesque', sans-serif; font-size: 20px">Your secrets stay secret</strong>Passwords and tokens are encrypted, and never appear in reports, screenshots or AI prompts.</li>
-<li style="background: #fffdf8; border: 2px solid #17161c; border-radius: 10px; padding: 20px"><strong style="display: block; margin-bottom: 6px; font-family: 'Bricolage Grotesque', sans-serif; font-size: 20px">Sealed off from the rest</strong>Every run gets its own locked-down browser. Your team’s results are visible to your team only.</li>
+<div class="comment">
+<div class="comment-head">
+<span class="avatar" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 28 28"><path d="M7 14.5l14-7-4.7 13.3-3.1-4.7-6.2-1.6z" fill="#fff"></path></svg></span>
+<strong>testpilot</strong><span>commented on pull request #214</span>
+</div>
+<div class="comment-body">
+<p>2 new problems since the main branch</p>
+<div class="line"><span class="dot bad"></span><span>Signup form accepts an empty phone number on <code>/register</code></span></div>
+<div class="line"><span class="dot warn"></span><span>Header overlaps the menu on Pixel 7, landscape: see the before and after</span></div>
+<div class="line"><span class="dot ok"></span><span>38 pages and 112 API calls checked with nothing else new</span></div>
+</div>
+</div>
+</div>
+</section>
+
+<section id="safety" class="band">
+<div class="wrap">
+<h2>Safe to point at your live site</h2>
+<p class="intro">TestPilot is built to find problems without causing any. These rules can’t be switched off by accident.</p>
+<ul class="rules">
+<li><strong>Read-only by default</strong>It won’t submit forms, place orders or delete anything until you prove you own the domain and turn on deeper tests.</li>
+<li><strong>Cleans up after itself</strong>It only ever deletes what it created, and puts back anything a test changed.</li>
+<li><strong>Your secrets stay secret</strong>Passwords and tokens are encrypted, and never appear in reports, screenshots or AI prompts.</li>
+<li><strong>Sealed off from the rest</strong>Every run gets its own locked-down browser. Your team’s results are visible to your team only.</li>
 </ul>
 </div>
 </section>
 
-<section style="max-width: 1240px; margin: 0 auto; padding: 96px 24px">
-<div style="background: #ffe48f; border: 2px solid #17161c; border-radius: 10px; box-shadow: 8px 8px 0 #17161c; padding: clamp(28px, 5vw, 64px); display: flex; flex-wrap: wrap; gap: 32px; align-items: center; justify-content: space-between">
-<div style="flex: 1 1 460px; min-width: 0">
-<h2 style="margin: 0 0 14px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(36px, 4.4vw, 60px); line-height: 1; letter-spacing: -0.035em">The beta is open, a few teams at a time</h2>
-<p style="margin: 0; max-width: 32em">Beta testers get every feature free. There’s a Feedback button on every page, and we read all of it. Got an invite code? Create your account now.</p>
+<section class="band">
+<div class="wrap">
+<div class="cta">
+<div>
+<h2>Run your first test in a few minutes</h2>
+<p class="intro">Create an account, confirm your email, paste your site’s address. Every feature is free during the beta, and there’s a Feedback button on every page: we read all of it.</p>
 </div>
-<div style="display: flex; flex-direction: column; gap: 12px; align-items: flex-start">
-<a href="https://app.testpilot.ai.id/signup" class="btn" style="background: #d4f28a; border: 2px solid #17161c; border-radius: 6px; box-shadow: 4px 4px 0 #17161c; padding: 16px 28px; font-weight: 600; font-size: 18px; text-decoration: none; color: #17161c">Sign up with your code</a>
-<a href="https://docs.google.com/forms/d/e/1FAIpQLSdu2BPNQYDCKWralG676-BLsAuMdw75GyhUvjXWuZlIOGJHOQ/viewform" target="_blank" rel="noopener" style="font-weight: 500">No code? Request an invite</a>
+<div class="cta-actions">
+<a href="https://app.testpilot.ai.id/signup" class="btn primary">Create a free account</a>
+<a href="https://app.testpilot.ai.id/login">Log in</a>
+</div>
 </div>
 </div>
 </section>
 
-<footer style="border-top: 2px solid #17161c; background: #fffdf8">
-<div style="max-width: 1240px; margin: 0 auto; padding: 28px 24px; display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; font-size: 15px">
-<span style="font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 19px">TestPilot</span>
-<span style="flex: 1 1 auto; color: #4c4955">Made in India.</span>
+<footer>
+<div class="wrap">
+<span class="logo"><svg width="22" height="22" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="6" fill="#4f51c0"></rect><path d="M7 14.5l14-7-4.7 13.3-3.1-4.7-6.2-1.6z" fill="#fff"></path></svg>TestPilot</span>
+<span class="grow">Made in India.</span>
 <a href="https://app.testpilot.ai.id/login">Log in</a>
 <a href="https://app.testpilot.ai.id/signup">Sign up</a>
 <a href="mailto:betasupport@testpilot.ai.id">Contact</a>
 </div>
 </footer>
-</div>
-<script>
-// "Join the beta" (#join): bring the invite form into view and put the cursor in the website box.
-(function () {
-  function focusSite() { var el = document.getElementById('site'); if (el) el.focus({ preventScroll: true }); }
-  document.querySelectorAll('a[href="#join"]').forEach(function (a) { a.addEventListener('click', function () { setTimeout(focusSite, 0); }); });
-  if (location.hash === '#join') focusSite();
-})();
-</script>
+
 </body>
 </html>

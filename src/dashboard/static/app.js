@@ -103,6 +103,7 @@
   /** Renders a page with a staggered entrance (CSS handles reduced motion). */
   function render(...nodes) {
     $app.classList.remove('enter'); fill($app, ...nodes);
+    crumbs(null);
     [...$app.children].forEach((c, i) => c.style.setProperty('--i', String(Math.min(i, 8))));
     void $app.offsetWidth; $app.classList.add('enter');
     document.body.classList.remove('booting');
@@ -154,7 +155,7 @@
     return s2;
   }
   function themeBtn() {
-    const b = h('button', { type: 'button', class: 'icon-btn theme-btn secondary', 'aria-label': theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', title: 'Toggle theme' }, icon(theme() === 'dark' ? 'sun' : 'moon'));
+    const b = h('button', { type: 'button', class: 'icon-btn theme-btn secondary', 'aria-label': theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', 'data-tip': 'Theme', 'data-tip-side': 'left' }, icon(theme() === 'dark' ? 'sun' : 'moon'));
     b.addEventListener('click', () => {
       const t = theme() === 'dark' ? 'light' : 'dark';
       if (me) { me.settings = Object.assign({}, prefs(), { theme: t }); saveSettings({ theme: t }).catch(() => {}); }   // logged in: saved to the account
@@ -182,7 +183,7 @@
         orgsCache.map(o => h('option', { value: id(o.id), selected: o.id === orgId || null }, o.name)), h('option', { value: 'all' }, 'All organisations…'))) : null;
     const runsActive = base && (here === base || here.startsWith(base + '/runs/'));
     fill($side,
-      h('a', { href: '/app', 'data-nav': true, class: 'brand side-brand' }, h('span', { class: 'brand-mark' }, 'TP'), 'TestPilot'),
+      h('a', { href: '/app', 'data-nav': true, class: 'brand side-brand' }, h('span', { class: 'brand-mark' }, icon('send', 'sm')), 'TestPilot'),
       sw,
       h('nav', { 'aria-label': 'Sections' }, h('ul', { class: 'nav-list' },
         base ? [
@@ -194,12 +195,57 @@
         h('li', { class: 'nav-sep', role: 'presentation' }),
         item('/app/settings', 'Settings', 'user-round')
       )),
-      h('div', { class: 'side-foot' },
-        h('div', { class: 'side-user' }, icon('mail', 'sm'), h('span', { title: me.user.email }, me.user.email)),
-        h('div', { class: 'side-actions' }, themeBtn(), h('button', { type: 'button', class: 'secondary sm', id: 'feedback-side', onclick: feedbackDialog }, icon('message-square', 'sm'), 'Feedback'),
-          h('button', { type: 'button', class: 'secondary sm', onclick: async () => { await api('POST', '/auth/logout'); me = null; orgsCache = null; go('/login'); } }, icon('log-out', 'sm'), 'Log out'))));
+    );
+    const cur = $side.querySelector('a[aria-current="page"]');
+    crumbs([orgId && org && org.name ? { label: org.name, href: base } : null, cur ? { label: cur.textContent, href: cur.getAttribute('href') } : null]);
   }
-  function nav() { fill($nav, me ? h('button', { type: 'button', class: 'secondary sm', id: 'feedback-top', onclick: feedbackDialog }, icon('message-square', 'sm'), 'Feedback') : null, themeBtn()); }
+  /** Top bar breadcrumbs: [{label, href}]; the last one is the current page. Pages deeper than a section add their own title. */
+  let crumbTrail = [];
+  function crumbs(items, extra) {
+    if (items) crumbTrail = items.filter(Boolean);
+    if (extra === undefined) {   // a page deeper than its section (a run, a project) adds its own title
+      const t = $app.querySelector('.page-head h1'), cur = crumbTrail[crumbTrail.length - 1];
+      extra = t && cur && cur.href && location.pathname !== cur.href && location.pathname.startsWith(cur.href + '/') ? t.textContent : null;
+    }
+    const all = crumbTrail.concat(extra ? [{ label: extra }] : []);
+    const last = all.length - 1;
+    fill(document.getElementById('crumbs'), all.length ? h('ol', {}, all.map((c, i) => h('li', {}, i === last || !c.href
+      ? h('span', { 'aria-current': i === last ? 'page' : null }, c.label) : h('a', { href: c.href, 'data-nav': true }, c.label)))) : null);
+  }
+  function nav() {
+    if (!me) { fill($nav, themeBtn()); return; }
+    fill($nav, h('button', { type: 'button', class: 'secondary sm', id: 'feedback-top', onclick: feedbackDialog }, icon('message-square', 'sm'), h('span', { class: 'lbl' }, 'Feedback')),
+      themeBtn(), h('span', { class: 'top-sep', role: 'presentation' }), accountMenu());
+  }
+  /** Account dropdown: a menu button (WAI-ARIA menu pattern). Arrow keys move, Esc closes and returns focus. */
+  function accountMenu() {
+    const email = me.user.email || '', who = me.user.name || '';
+    const initials = ((who ? who.split(/\s+/) : email.split('@')[0].split(/[._-]/)).filter(Boolean).slice(0, 2).map(x => x[0]).join('') || '?').toUpperCase();
+    const list = h('div', { class: 'menu-list', role: 'menu', id: 'account-menu', hidden: true, 'aria-label': 'Account' },
+      h('div', { class: 'menu-head', role: 'presentation' }, h('span', { class: 'who' }, who || email), h('span', { class: 'what' }, who ? email : 'Signed in')),
+      h('a', { href: '/app/settings', 'data-nav': true, class: 'menu-item', role: 'menuitem', tabindex: '-1' }, icon('user-round', 'sm'), 'Settings'),
+      h('a', { href: '/app', 'data-nav': true, class: 'menu-item', role: 'menuitem', tabindex: '-1' }, icon('building-2', 'sm'), 'All organisations'),
+      h('div', { class: 'menu-sep', role: 'separator' }),
+      h('button', { type: 'button', class: 'menu-item danger', role: 'menuitem', tabindex: '-1', onclick: async () => { await api('POST', '/auth/logout'); me = null; orgsCache = null; go('/login'); } }, icon('log-out', 'sm'), 'Log out'));
+    const btn = h('button', { type: 'button', class: 'menu-trigger', id: 'account-btn', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': 'account-menu', 'aria-label': 'Account: ' + (who ? who + ', ' : '') + email },
+      h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials), icon('chevron-down', 'sm'));
+    const items = () => [...list.querySelectorAll('[role="menuitem"]')];
+    const close = focusBtn => { list.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', outside, true); if (focusBtn) btn.focus(); };
+    const outside = e => { if (!wrap.contains(e.target)) close(false); };
+    const open = first => { list.hidden = false; btn.setAttribute('aria-expanded', 'true'); document.addEventListener('pointerdown', outside, true); const it = items(); (first === 'last' ? it[it.length - 1] : it[0]).focus(); };
+    btn.addEventListener('click', () => (list.hidden ? open('first') : close(false)));
+    btn.addEventListener('keydown', e => { if (e.key === 'ArrowDown') { e.preventDefault(); open('first'); } else if (e.key === 'ArrowUp') { e.preventDefault(); open('last'); } });
+    list.addEventListener('keydown', e => {
+      const it = items(), i = it.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown') { e.preventDefault(); it[(i + 1) % it.length].focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); it[(i - 1 + it.length) % it.length].focus(); }
+      else if (e.key === 'Home') { e.preventDefault(); it[0].focus(); } else if (e.key === 'End') { e.preventDefault(); it[it.length - 1].focus(); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(true); } else if (e.key === 'Tab') close(false);
+    });
+    list.addEventListener('click', e => { if (e.target.closest('[role="menuitem"]')) close(false); });
+    const wrap = h('div', { class: 'menu' }, btn, list);
+    return wrap;
+  }
   /** SCOPE-11: beta feedback from any page. Only the page path is sent (never the query string). */
   function feedbackDialog() {
     const text = h('textarea', { name: 'message', rows: '6', maxlength: '4000', required: true, placeholder: 'What worked, what was confusing, what broke, what you wish it did…' });
@@ -224,12 +270,18 @@
 
   function form(fields, submitText, onSubmit, opts) {
     const out = h('div', { class: 'form-msg' });
-    const field = ([name, label, type, extra]) => type === 'instructions' ? h('div', { class: 'wide' }, instructionsBox(Object.assign({ name }, extra || {})))
-      : h('label', { class: extra && extra.wide ? 'wide' : null }, label, h('input', Object.assign({ name, type: type || 'text', autocomplete: 'off' }, extra || {}, { wide: null })));
+    const field = ([name, label, type, extra]) => {
+      if (type === 'instructions') return h('div', { class: 'wide' }, instructionsBox(Object.assign({ name }, extra || {})));
+      const hintId = extra && extra.hint ? 'hint-' + name : null;
+      return h('label', { class: extra && extra.wide ? 'wide' : null }, label,
+        h('input', Object.assign({ name, type: type || 'text', autocomplete: 'off' }, extra || {}, { wide: null, hint: null, 'aria-describedby': hintId })),
+        hintId ? h('span', { class: 'hint', id: hintId }, extra.hint) : null);
+    };
     const f = h('form', { novalidate: true },
       opts && opts.grid ? h('div', { class: 'fields' }, fields.filter(x => !x[4]).map(field)) : fields.filter(x => !x[4]).map(field),
       opts && opts.more && fields.some(x => x[4]) ? h('details', { class: 'more' }, h('summary', {}, icon('chevron-right', 'sm'), opts.more), h('div', { class: 'fields' }, fields.filter(x => x[4]).map(field))) : null,
       h('div', { class: 'row' }, h('button', { type: 'submit' }, opts && opts.icon ? icon(opts.icon) : null, submitText)), out);
+    f.addEventListener('input', e => { if (e.target && e.target.removeAttribute) e.target.removeAttribute('aria-invalid'); });   // a corrected field stops showing as wrong
     f.addEventListener('submit', async e => {
       e.preventDefault();
       const data = Object.fromEntries([...new FormData(f).entries()].map(([k, v]) => [k, String(v)]));
@@ -246,14 +298,31 @@
   function authLayout(title, sub, ...kids) {
     render(h('div', { class: 'auth' },
       h('aside', { class: 'auth-brand' },
-        h('span', { class: 'brand' }, h('span', { class: 'brand-mark' }, 'TP'), 'TestPilot'),
-        h('h2', {}, 'Ship the change. Not the regression.'),
+        h('span', { class: 'brand' }, h('span', { class: 'brand-mark' }, icon('send', 'sm')), 'TestPilot'),
+        h('div', { class: 'auth-pitch' },
+          h('h2', {}, 'Ship the change. Not the regression.'),
+          h('p', {}, 'TestPilot clicks through your site like a careful person on every pull request, and tells you what broke in plain words.'),
+          authPreview()),
         h('ul', { class: 'auth-points' },
-          h('li', {}, h('span', { class: 'ico' }, icon('scan-eye')), h('span', {}, 'Visual regression on every page, device and browser engine.')),
-          h('li', {}, h('span', { class: 'ico' }, icon('accessibility')), h('span', {}, 'WCAG 2.2 audits that only fail on new issues.')),
-          h('li', {}, h('span', { class: 'ico' }, icon('git-pull-request')), h('span', {}, 'One status and one comment on every pull request.')))),
-      h('div', { class: 'auth-form' }, h('div', { class: 'auth-card' }, h('div', {}, h('h1', {}, title), sub ? h('p', { class: 'sub muted' }, sub) : null), ...kids)),
+          h('li', {}, h('span', { class: 'ico' }, icon('scan-eye')), h('span', {}, 'Visual checks on every page, device and browser engine')),
+          h('li', {}, h('span', { class: 'ico' }, icon('accessibility')), h('span', {}, 'WCAG 2.2 audits that only fail on new issues')),
+          h('li', {}, h('span', { class: 'ico' }, icon('git-pull-request')), h('span', {}, 'One status and one comment on every pull request')))),
+      h('div', { class: 'auth-form' }, h('div', { class: 'auth-card' },
+        h('span', { class: 'brand auth-mobile-brand' }, h('span', { class: 'brand-mark' }, icon('send', 'sm')), 'TestPilot'),
+        h('div', { class: 'auth-head' }, h('h1', {}, title), sub ? h('p', { class: 'sub muted' }, sub) : null), ...kids),
+        h('p', { class: 'auth-help' }, 'Need help? Email ', h('span', { class: 'mono' }, 'betasupport@testpilot.ai.id'))),
       h('div', { class: 'auth-top' }, themeBtn())));
+  }
+  /** Login / sign-up: an example of the pull-request check TestPilot posts (static example content). */
+  function authPreview() {
+    const row = (sev, cls, text, where) => h('div', { class: 'pv-row' }, h('span', { class: 'chip ' + cls }, sev), h('span', { class: 'pv-text' }, text, h('span', { class: 'pv-where' }, where)));
+    return h('div', { class: 'auth-preview', role: 'img', 'aria-label': 'Example: TestPilot found 2 new problems on pull request 214' },
+      h('div', { class: 'pv-head' }, icon('git-pull-request', 'sm'), h('span', { class: 'pv-title' }, 'Pull request #214'), h('span', { class: 'pv-meta' }, 'kettleandleaf.in · 2 min')),
+      h('div', { class: 'pv-stats' }, h('div', {}, h('span', {}, 'New problems'), h('b', { class: 'bad' }, '2')), h('div', {}, h('span', {}, 'Pages'), h('b', {}, '38')),
+        h('div', {}, h('span', {}, 'Screen sizes'), h('b', {}, '4')), h('div', {}, h('span', {}, 'API calls'), h('b', {}, '112'))),
+      row('Major', 'bad', 'Pay button does nothing on iPhone', '/checkout · iPhone 15'),
+      row('Minor', 'warn', 'Header overlaps the menu', '/ · Pixel 7, landscape'),
+      row('Passed', 'ok', 'Email-code login works', 'Code accepted once, refused on reuse'));
   }
   const pages = {
     '/login': () => authLayout('Log in', 'Welcome back.', form([['email', 'Email', 'email', { autocomplete: 'username' }], ['password', 'Password', 'password', { autocomplete: 'current-password' }]], 'Log in', async d => {
@@ -263,13 +332,19 @@
       const st = me.settings || {};
       go(next.startsWith('/') ? next : st.startOrg ? '/app/orgs/' + id(st.startOrg) + (st.startView === 'projects' ? '/projects' : '') : '/app');   // SCOPE-15 start page
     }), h('p', { class: 'alt' }, link('/forgot-password', 'Forgot password?'), link('/signup', 'Create an account'))),
-    '/signup': async () => {
-      // Private beta: an invite code field, pre-filled from a shared link (/signup?invite=CODE).
-      const beta = await api('GET', '/auth/signup-options').then(r => r.inviteCodeRequired, () => false);
-      const fields = [['email', 'Email', 'email'], ['password', 'Password (10+ characters)', 'password', { autocomplete: 'new-password' }]];
-      if (beta) fields.push(['inviteCode', 'Invite code', 'text', { value: qs('invite').slice(0, 64), autocomplete: 'off', spellcheck: 'false' }]);
-      authLayout('Create an account', beta ? 'TestPilot is in private beta. You need an invite code (not needed if a team invited you).' : 'Free to start. No card needed.',
-        form(fields, 'Sign up', async d => (await api('POST', '/auth/signup', d)).message), h('p', { class: 'alt' }, 'Already have an account?', link('/login', 'Log in')));
+    '/signup': () => {
+      const fields = [['name', 'Full name', 'text', { autocomplete: 'name', maxlength: '100', required: true }],
+        ['email', 'Work email', 'email', { autocomplete: 'email', required: true }],
+        ['orgName', 'Organisation name', 'text', { autocomplete: 'organization', maxlength: '100', required: true, hint: 'Your company or team. If a team invited you, you\'ll join theirs instead.' }],
+        ['password', 'Password (10+ characters)', 'password', { autocomplete: 'new-password', required: true }],
+        ['passwordConfirm', 'Confirm password', 'password', { autocomplete: 'new-password', required: true }]];
+      authLayout('Create an account', 'Free to start. No card needed.',
+        form(fields, 'Create account', async d => {
+          if (!d.name.trim()) throw new Error('Enter your name.');
+          if (!d.orgName.trim()) throw new Error('Enter your organisation name.');
+          if (d.password !== d.passwordConfirm) { const c = document.querySelector('input[name=passwordConfirm]'); if (c) { c.setAttribute('aria-invalid', 'true'); c.focus(); } throw new Error('Passwords don\'t match.'); }
+          return (await api('POST', '/auth/signup', d)).message;
+        }), h('p', { class: 'alt' }, 'Already have an account?', link('/login', 'Log in')));
     },
     '/forgot-password': () => authLayout('Reset your password', 'We\'ll email you a link.', form([['email', 'Email', 'email']], 'Send reset link', async d => (await api('POST', '/auth/forgot-password', d)).message), h('p', { class: 'alt' }, link('/login', 'Back to log in'))),
     '/reset-password': () => authLayout('Choose a new password', null, form([['password', 'New password', 'password', { autocomplete: 'new-password' }]], 'Change password',
@@ -448,9 +523,11 @@
   }
   const runLink = (orgId, r, text) => link('/app/orgs/' + id(orgId) + '/runs/' + id(r.id), text);
   async function runsPage(orgId) {
-    const [org, runs, ai] = await Promise.all([api('GET', '/orgs/' + id(orgId)), api('GET', '/orgs/' + id(orgId) + '/runs'), api('GET', '/orgs/' + id(orgId) + '/ai').catch(() => ({ available: false }))]);
+    const [org, all, ai] = await Promise.all([api('GET', '/orgs/' + id(orgId)), api('GET', '/orgs/' + id(orgId) + '/runs?limit=100'), api('GET', '/orgs/' + id(orgId) + '/ai').catch(() => ({ available: false }))]);
+    const runs = all.slice(0, 50);
     render(orgTabs(orgId, org, org.name, 'Start a one-off test of any site, or open a recent run.', null, 'Runs' + (org.role ? ' · ' + org.role : '')),
       h('div', { class: 'stack' },
+        runsOverview(all),
         panel('Start a run', 'play', null,
           form([['url', 'Site URL', 'url', { placeholder: 'https://staging.example.com', wide: true }], ['maxPages', 'Max pages', 'number', { value: '10', min: '1', max: '100' }],
             ['loginUrl', 'Login page', 'url', { placeholder: 'https://staging.example.com/login' }, true], ['identifier', 'Login email/username', 'text', {}, true], ['password', 'Login password', 'password', {}, true],
@@ -463,6 +540,40 @@
           runs.length ? tw(h('table', {}, h('thead', {}, h('tr', {}, ['Started', 'Site', 'Status', 'Findings', ''].map((x, i) => h('th', { class: i === 3 ? 'num' : null }, x)))),
             h('tbody', {}, runs.map(r => h('tr', {}, h('td', { title: when(r.created_at) }, ago(r.created_at)), h('td', { class: 'url' }, r.target_url), h('td', {}, statusChip(r.status)),
               h('td', { class: 'num' }, String(r.findings)), h('td', {}, runLink(orgId, r, 'Open'))))))) : empty('activity', 'No runs yet', 'Start your first run above. Read-only tests work on any site; active tests need a verified domain.'))));
+  }
+  /** SCOPE-17: the last 14 days at a glance, from the latest 100 runs (no extra request). Null when there is nothing yet. */
+  function runsOverview(all) {
+    const DAYS = 14, day = 864e5, today = new Date(); today.setHours(0, 0, 0, 0);
+    const start = today.getTime() - (DAYS - 1) * day;
+    const recent = all.filter(r => new Date(r.created_at).getTime() >= start);
+    if (!recent.length) return null;
+    const done = recent.filter(r => r.status === 'passed' || r.status === 'failed' || r.status === 'error');
+    const passed = recent.filter(r => r.status === 'passed').length;
+    const active = all.filter(r => r.status === 'queued' || r.status === 'running').length;
+    const findings = recent.reduce((n, r) => n + (Number(r.findings) || 0), 0);
+    const capped = all.length >= 100 && new Date(all[all.length - 1].created_at).getTime() >= start;
+    const kpi = (ic, k, v, d, cls) => h('div', { class: 'kpi' }, h('span', { class: 'k' }, icon(ic), k), h('span', { class: 'v' + (cls ? ' ' + cls : '') }, v), h('span', { class: 'd' }, d));
+    const rate = done.length ? Math.round(100 * passed / done.length) : null;
+    const cards = h('div', { class: 'kpis' },
+      kpi('activity', 'Runs', String(recent.length) + (capped ? '+' : ''), 'Last 14 days'),
+      kpi('circle-check', 'Pass rate', rate === null ? '—' : rate + '%', done.length ? passed + ' of ' + done.length + ' finished runs' : 'No finished runs yet', rate === null ? '' : rate >= 80 ? 'ok' : rate < 50 ? 'bad' : ''),
+      kpi('triangle-alert', 'Findings', String(findings), 'Across runs in the last 14 days'),
+      kpi('clock', 'In progress', String(active), active ? 'Queued or running now' : 'Nothing waiting'));
+    // daily stacked bars: passed / failed or error / other
+    const buckets = Array.from({ length: DAYS }, (_, i) => ({ t: start + i * day, ok: 0, bad: 0, other: 0 }));
+    for (const r of recent) { const b = buckets[Math.min(DAYS - 1, Math.floor((new Date(r.created_at).getTime() - start) / day))]; if (!b) continue;
+      if (r.status === 'passed') b.ok++; else if (r.status === 'failed' || r.status === 'error') b.bad++; else b.other++; }
+    const max = Math.max(1, ...buckets.map(b => b.ok + b.bad + b.other));
+    const fmt = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    const seg = (n, c) => { if (!n) return null; const el = h('i'); el.style.setProperty('--h', (100 * n / max) + '%'); el.style.setProperty('--c', c); return el; };
+    const plot = h('div', { class: 'chart-plot', 'aria-hidden': 'true' }, buckets.map(b => h('div', { class: 'chart-col', title: fmt(b.t) + ': ' + b.ok + ' passed, ' + b.bad + ' failed' + (b.other ? ', ' + b.other + ' other' : '') },
+      seg(b.ok, 'var(--chart-ok)'), seg(b.bad, 'var(--chart-bad)'), seg(b.other, 'var(--chart-2)'))));
+    const xs = h('div', { class: 'chart-x', 'aria-hidden': 'true' }, buckets.map(b => h('span', {}, fmt(b.t))));
+    plot.style.setProperty('--n', String(DAYS)); xs.style.setProperty('--n', String(DAYS));
+    const legend = h('div', { class: 'chart-legend', 'aria-hidden': 'true' }, [['Passed', '--chart-ok'], ['Failed or error', '--chart-bad'], ['Other', '--chart-2']].map(([t, c]) => { const i = h('i'); i.style.setProperty('--c', 'var(' + c + ')'); return h('span', {}, i, t); }));
+    const table = h('table', { class: 'sr-only' }, h('caption', {}, 'Runs per day, last 14 days'), h('thead', {}, h('tr', {}, h('th', {}, 'Day'), h('th', {}, 'Passed'), h('th', {}, 'Failed or error'), h('th', {}, 'Other'))),
+      h('tbody', {}, buckets.map(b => h('tr', {}, h('td', {}, fmt(b.t)), h('td', {}, String(b.ok)), h('td', {}, String(b.bad)), h('td', {}, String(b.other))))));
+    return h('div', { class: 'overview', id: 'overview' }, cards, panel('Runs per day', 'activity', h('span', { class: 'count muted' }, 'Last 14 days'), h('div', { class: 'chart' }, legend, plot, xs, table)));
   }
   let poll = null;
   async function runPage(orgId, runId) {
@@ -816,7 +927,7 @@
         h('select', { 'aria-label': 'Action of step ' + (i + 1), onchange: e => { s.action = e.target.value; draw(); } }, STEP_ACTIONS.map(a => h('option', { value: a, selected: s.action === a ? '' : null }, a))),
         s.action === 'goto' ? fieldFor(s, 'url', '/path') : s.action === 'check' || s.action === 'wait' ? fieldFor(s, 'expect', 'the page shows "Thanks"')
           : [fieldFor(s, 'target', 'the "Add to cart" button'), s.action === 'type' || s.action === 'select' ? fieldFor(s, 'value', 'value or {{password}}') : null],
-        h('button', { type: 'button', class: 'icon-btn', title: 'Move up', 'aria-label': 'Move step ' + (i + 1) + ' up', disabled: i === 0 ? '' : null, onclick: () => { [steps[i - 1], steps[i]] = [steps[i], steps[i - 1]]; draw(); } }, icon('arrow-up', 'sm')),
+        h('button', { type: 'button', class: 'icon-btn', 'data-tip': 'Move up', 'aria-label': 'Move step ' + (i + 1) + ' up', disabled: i === 0 ? '' : null, onclick: () => { [steps[i - 1], steps[i]] = [steps[i], steps[i - 1]]; draw(); } }, icon('arrow-up', 'sm')),
         h('button', { type: 'button', class: 'icon-btn', title: 'Move down', 'aria-label': 'Move step ' + (i + 1) + ' down', disabled: i === steps.length - 1 ? '' : null, onclick: () => { [steps[i + 1], steps[i]] = [steps[i], steps[i + 1]]; draw(); } }, icon('arrow-down', 'sm')),
         h('button', { type: 'button', class: 'icon-btn', title: 'Delete step', 'aria-label': 'Delete step ' + (i + 1), onclick: () => { steps.splice(i, 1); draw(); } }, icon('x', 'sm'))))) : h('p', { class: 'muted' }, 'No steps yet.'),
         h('button', { type: 'button', class: 'secondary', id: 'add-step', onclick: () => { steps.push({ action: 'click', target: '' }); draw(); } }, icon('plus', 'sm'), 'Add step'));
@@ -1022,7 +1133,7 @@
       tests.length ? tw(h('table', { id: 'tests-table' }, h('tbody', {}, tests.map((t, i) => h('tr', {},
         h('td', {}, h('strong', {}, t.name)), h('td', { class: 'muted' }, t.plan.length + ' step' + (t.plan.length === 1 ? '' : 's')),
         h('td', { class: 'num' },
-          h('button', { type: 'button', class: 'icon-btn', title: 'Move up', 'aria-label': 'Move ' + t.name + ' up', disabled: i === 0 ? '' : null, onclick: () => { const l = tests.slice(); [l[i - 1], l[i]] = [l[i], l[i - 1]]; save(l); } }, icon('arrow-up', 'sm')),
+          h('button', { type: 'button', class: 'icon-btn', 'data-tip': 'Move up', 'aria-label': 'Move ' + t.name + ' up', disabled: i === 0 ? '' : null, onclick: () => { const l = tests.slice(); [l[i - 1], l[i]] = [l[i], l[i - 1]]; save(l); } }, icon('arrow-up', 'sm')),
           h('button', { type: 'button', class: 'link', onclick: () => edit(i) }, 'Edit'), ' ',
           h('button', { type: 'button', class: 'link danger', onclick: async () => { if (await confirmBox('Delete test?', `"${t.name}" will be removed from this project.`, 'Delete', true)) { const l = tests.slice(); l.splice(i, 1); save(l); } } }, 'Delete'))))))) 
         : empty('list-checks', 'No tests yet', 'Write steps, record them by clicking through your site, or import Playwright, Cypress, Gherkin or CSV tests. No AI needed.'),
@@ -1067,7 +1178,7 @@
     const p = location.pathname;
     const isPublic = !!pages[p];
     document.body.classList.toggle('is-auth', isPublic);
-    nav();
+    nav(); crumbs([], null);
     if (!isPublic && navigated !== 'quiet') skeleton();
     try {
       if (pages[p]) return await pages[p]();

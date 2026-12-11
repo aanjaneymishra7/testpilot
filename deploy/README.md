@@ -44,8 +44,7 @@ The first run installs everything, then asks you to add your email settings. Edi
 ```bash
 sudo nano /etc/testpilot/env
 ```
-Fill in `SMTP_URL`, `MAIL_FROM`, and your beta invite codes, e.g. `TP_BETA_CODES=LAUNCH-2026:50,FRIENDS-ABCD`
-(a code, optionally `:` and how many accounts it may create). Save, then run the **same setup command again**.
+Fill in `SMTP_URL` and `MAIL_FROM`. Save, then run the **same setup command again**.
 It ends with **Done. Open https://testpilot.yourdomain.com**.
 
 **Copy `TP_SECRET_KEY` from `/etc/testpilot/env` into your password manager now.** It encrypts stored passwords and
@@ -59,13 +58,13 @@ Already have a managed Postgres database? Add `--db-url postgres://USER:PASSWORD
 `--landing-domain yourdomain.com` to the setup command (once; later runs remember it), and point both
 `yourdomain.com` and `www.yourdomain.com` at the server. The app stays at its own address (`--domain`).
 
-## 5. Invite your beta testers
+## 5. Let people sign up
 
-Send them: `https://testpilot.yourdomain.com/signup?invite=LAUNCH-2026`. The code is filled in for them.
-- People a tester invites to their organisation can sign up without a code.
-- See how many accounts each code made: `sudo /opt/testpilot/deploy/support.sh beta-codes`
-- Close a code: remove it from `TP_BETA_CODES` and run `sudo systemctl restart testpilot`.
-- Open signup for everyone: leave `TP_BETA_CODES=` empty and restart.
+Sign-up is open: send people `https://testpilot.yourdomain.com/signup`. They give their name, email, organisation
+and a password, confirm their email, and their organisation is ready (SCOPE-18, SCOPE-19).
+- To add someone to an existing team, invite them from the team's **Members** page.
+- Invite codes from the beta are gone. `sudo /opt/testpilot/deploy/support.sh beta-codes` still shows how many accounts
+  each old code made. An old `TP_BETA_CODES=` line in the settings file is ignored; you can delete it.
 
 ## 6. Read feedback
 
@@ -91,7 +90,6 @@ In the console you can:
   organisation, suspend them, or delete their account;
 - see every organisation (members, projects, runs, plan), change its plan, suspend it or delete it;
 - see every test run across all organisations, with its result and issues;
-- manage invite codes;
 - add other admins, turn them off, or reset their password and authenticator.
 
 Each change needs a reason, and every login, view, search and change is written to the audit log.

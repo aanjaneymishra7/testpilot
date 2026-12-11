@@ -162,7 +162,7 @@
     const here = location.pathname;
     const item = (path, label, ic) => { const cur = path === '/admin' ? here === path : here === path || here.startsWith(path + '/'); return h('li', {}, h('a', { href: path, 'data-nav': true, 'aria-current': cur ? 'page' : null }, icon(ic), label)); };
     fill($side,
-      h('a', { href: '/admin', 'data-nav': true, class: 'brand side-brand' }, h('span', { class: 'brand-mark' }, 'TP'), 'Admin'),
+      h('a', { href: '/admin', 'data-nav': true, class: 'brand side-brand' }, h('span', { class: 'brand-mark' }, icon('send', 'sm')), 'Admin'),
       h('nav', { 'aria-label': 'Sections' }, h('ul', { class: 'nav-list' },
         item('/admin', 'Overview', 'gauge'), item('/admin/users', 'Users', 'users'), item('/admin/orgs', 'Organisations', 'building-2'), item('/admin/runs', 'All runs', 'activity'),
         h('li', { class: 'nav-sep', role: 'presentation' }),
@@ -204,7 +204,7 @@
   function loginPage() {
     render(h('div', { class: 'auth' },
       h('aside', { class: 'auth-brand' },
-        h('span', { class: 'brand' }, h('span', { class: 'brand-mark' }, 'TP'), 'TestPilot Admin'),
+        h('span', { class: 'brand' }, h('span', { class: 'brand-mark' }, icon('send', 'sm')), 'TestPilot Admin'),
         h('h2', {}, 'Staff only.'),
         h('ul', { class: 'auth-points' },
           h('li', {}, h('span', { class: 'ico' }, icon('shield')), h('span', {}, 'Admin accounts are separate from customer accounts.')),
@@ -241,42 +241,8 @@
         stat('Runs today', o.runs.last_day), stat('Runs this week', o.runs.last_week), stat('Failed today', o.runs.failed_day)),
       h('div', { class: 'stats' }, stat('Queued now', o.queue.queued), stat('Running now', o.queue.running), stat('Longest wait', wait),
         stat('Suspended users', o.users.suspended), stat('Suspended orgs', o.orgs.suspended)),
-      panel('Latest feedback', 'message-square', null, o.feedback.length ? h('ul', { class: 'plain-list' }, o.feedback.map(f => h('li', {}, h('strong', {}, f.email), ' · ', when(f.at), f.rating ? ' · ' + f.rating + '/5' : '', h('p', { class: 'pre' }, f.message)))) : none('No feedback yet.')),
-      await inviteCodesPanel());
+      panel('Latest feedback', 'message-square', null, o.feedback.length ? h('ul', { class: 'plain-list' }, o.feedback.map(f => h('li', {}, h('strong', {}, f.email), ' · ', when(f.at), f.rating ? ' · ' + f.rating + '/5' : '', h('p', { class: 'pre' }, f.message)))) : none('No feedback yet.')));
   }
-  /** SCOPE-13: make, share and turn off invite codes. */
-  async function inviteCodesPanel() {
-    const box = h('div', { id: 'invite-codes', class: 'stack' });
-    const out = h('div', {});
-    const shareLink = code => location.origin + '/signup?invite=' + encodeURIComponent(code);
-    async function load() {
-      const d = await api('GET', '/admin/api/invite-codes');
-      const mode = d.inviteOnly ? msg('Sign-up is invite-only: people need one of the codes below.', 'ok')
-        : msg('Sign-up is open to everyone. Creating a code makes sign-up invite-only.', 'warn');
-      const toggle = c => c.source !== 'admin' ? h('span', { class: 'muted' }, 'server settings') : h('button', { type: 'button', class: 'sm ' + (c.active ? 'danger' : 'secondary'), onclick: async e => {
-        const btn = e.currentTarget;   // gone after the await below
-        if (c.active && !(await confirmBox('Turn off ' + c.code + '?', 'Nobody can sign up with it any more. Accounts already made keep working.', 'Turn off', true))) return;
-        try { await busy(btn, () => api('POST', '/admin/api/invite-codes/' + encodeURIComponent(c.code) + (c.active ? '/disable' : '/enable'), {})); toast(c.code + (c.active ? ' turned off' : ' turned on')); await load(); }
-        catch (err) { toast(err.message, 'error'); } } }, c.active ? 'Turn off' : 'Turn on');
-      const table = d.codes.length ? tw(h('table', {}, h('tr', {}, h('th', {}, 'Code'), h('th', {}, 'For'), h('th', {}, 'Accounts'), h('th', {}, 'Last used'), h('th', {}, 'State'), h('th', {}, '')),
-        d.codes.map(c => h('tr', { 'data-code': c.code }, h('td', {}, h('code', {}, c.code)), h('td', {}, c.note || '—'), h('td', { class: 'num' }, c.accounts + (c.maxUses ? ' / ' + c.maxUses : '')),
-          h('td', {}, when(c.last_used)), h('td', {}, c.active ? h('span', { class: 'tag ok' }, 'On') : h('span', { class: 'tag bad' }, 'Off')),
-          h('td', { class: 'num' }, c.active ? copyBtn(shareLink(c.code)) : null, ' ', toggle(c)))))) : h('p', { class: 'muted' }, 'No codes yet.');
-      fill(box, mode, table);
-    }
-    const create = form([['note', 'Who is it for', 'text', { maxlength: 200, required: true, placeholder: 'e.g. Rahul, QA group' }],
-      ['maxUses', 'Account limit (empty = no limit)', 'number', { min: 1, max: 100000, step: 1 }],
-      ['code', 'Custom code (empty = random)', 'text', { maxlength: 64, pattern: '[A-Za-z0-9-]{6,64}', placeholder: 'e.g. RAHUL-2026' }]], 'Create code', async d => {
-      const r = await api('POST', '/admin/api/invite-codes', d);
-      const url = shareLink(r.code);
-      fill(out, h('div', { class: 'suggest', id: 'new-invite' }, h('strong', { class: 'row' }, icon('circle-check'), 'Code ', h('code', {}, r.code), ' is ready. Send this link:'),
-        h('p', {}, h('code', {}, url)), h('div', { class: 'row' }, copyBtn(url))));
-      await load();
-    }, { icon: 'ticket', grid: true });
-    await load();
-    return panel('Invite codes', 'ticket', null, h('p', { class: 'muted' }, 'Give someone a code to join the beta. Every change goes in the audit log.'), create, out, box);
-  }
-
 
   // ---------- users ----------
   async function usersPage() {
@@ -312,7 +278,7 @@
         panel('Details', 'user-round', null, h('dl', { class: 'facts', id: 'admin-user-facts' }, h('dt', {}, 'Email'), h('dd', {}, u.email), h('dt', {}, 'Joined'), h('dd', {}, when(u.created_at)),
           h('dt', {}, 'Email confirmed'), h('dd', { id: 'admin-user-confirmed' }, u.email_verified_at ? when(u.email_verified_at) : 'No'),
           h('dt', {}, 'Active sessions'), h('dd', { id: 'admin-user-sessions' }, String(d.sessions.active)), h('dt', {}, 'Last seen'), h('dd', {}, when(d.sessions.last_seen)),
-          h('dt', {}, 'Invite code'), h('dd', {}, d.betaCode ? d.betaCode.code : '—'), h('dt', {}, 'User id'), h('dd', {}, h('code', {}, u.id)))),
+          h('dt', {}, 'User id'), h('dd', {}, h('code', {}, u.id)))),
         panel('Account controls', 'shield-alert', null, h('div', { class: 'stack' },
           h('details', { class: 'more' }, h('summary', {}, icon('chevron-right', 'sm'), 'Log out everywhere'), actionForm('Log out everywhere', base + '/logout', again, { icon: 'log-out' })),
           h('details', { class: 'more' }, h('summary', {}, icon('chevron-right', 'sm'), 'Email a password-reset link'), h('p', { class: 'muted' }, 'They get the normal 1-hour link. You never see or set their password.'),

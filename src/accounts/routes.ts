@@ -71,20 +71,20 @@ export async function authRoutes(app: FastifyInstance, accounts: Accounts, o: Au
     return r.data;
   };
   const userSettings = new UserSettings(accounts.database);
-  const me = async (s: SessionInfo) => ({ settings: await userSettings.get(s.userId), user: { id: s.userId, email: s.email }, csrfToken: s.csrfToken });
+  const me = async (s: SessionInfo) => ({ settings: await userSettings.get(s.userId), user: { id: s.userId, email: s.email, name: await accounts.nameOf(s.userId) }, csrfToken: s.csrfToken });
 
   // Login/signup/reset don't need a CSRF token even if an old cookie is present (they create or replace sessions).
   const noCsrf = { config: { csrf: false } };
 
   app.post('/auth/signup', noCsrf, async (req, reply) => {
-    const b = body(z.object({ email: Email, password: Password, inviteCode: z.string().max(100).optional() }), req, reply); if (!b) return;
-    const r = await accounts.signup(b.email, b.password, req.ip, b.inviteCode);
-    if (!r.ok) return reply.code(r.error === 'rate_limited' ? 429 : r.error === 'invite_required' || r.error === 'invite_used_up' ? 403 : 400).send({ error: r.error, message: r.message });
+    // inviteCode: still accepted from old links and scripts, and ignored (SCOPE-19: open sign-up)
+    const b = body(z.object({ email: Email, password: Password, inviteCode: z.string().max(100).optional(),
+      name: z.string().max(300).optional(), orgName: z.string().max(300).optional(), passwordConfirm: Password.optional() }), req, reply); if (!b) return;
+    const r = await accounts.signup(b.email, b.password, req.ip, { name: b.name, orgName: b.orgName, passwordConfirm: b.passwordConfirm });
+    if (!r.ok) return reply.code(r.error === 'rate_limited' ? 429 : 400).send({ error: r.error, message: r.message });
     return reply.code(202).send({ message: 'Check your email to finish creating your account.' });
   });
 
-  // What the signup page needs to show (no secrets: only whether a code is required).
-  app.get('/auth/signup-options', async () => ({ inviteCodeRequired: await accounts.betaOn() }));
 
   app.post('/auth/verify-email', noCsrf, async (req, reply) => {
     const b = body(z.object({ token: Token }), req, reply); if (!b) return;

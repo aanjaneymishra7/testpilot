@@ -96,10 +96,6 @@ export async function adminRoutes(app: FastifyInstance, admin: Admin, auth: Admi
   POST('/admin/api/orgs/:id/suspend', (s, req) => admin.setOrgSuspended(s.email, p(req).id, true, b(req).reason));
   POST('/admin/api/orgs/:id/unsuspend', (s, req) => admin.setOrgSuspended(s.email, p(req).id, false, b(req).reason));
   POST('/admin/api/orgs/:id/plan', (s, req) => admin.setPlan(s.email, p(req).id, b(req).plan, b(req).reason));
-  GET('/admin/api/invite-codes', () => admin.inviteCodes());
-  POST('/admin/api/invite-codes', (s, req) => admin.createInviteCode(s.email, b(req)));
-  POST('/admin/api/invite-codes/:code/disable', (s, req) => admin.setInviteCodeActive(s.email, p(req).code, false));
-  POST('/admin/api/invite-codes/:code/enable', (s, req) => admin.setInviteCodeActive(s.email, p(req).code, true));
   GET('/admin/api/audit', (_s, req) => admin.auditLog(q(req).before));
 
   // ---------- SCOPE-14: account controls, deletion, activity ----------

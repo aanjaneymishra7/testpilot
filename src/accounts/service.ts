@@ -25,23 +25,8 @@ export interface AccountsOptions {
   sessionIdleDays?: number;             // logged out after this long unused (default 7)
   maxSessionsPerUser?: number;          // oldest dropped beyond this (default 20)
   now?: () => Date;
-  /** Private beta: invite code -> how many accounts it may create (null = no limit). Unset/empty = open signup.
-   *  People with a pending organisation invite can always sign up (so beta users can add teammates). */
-  betaCodes?: Map<string, number | null>;
 }
 
-/** TP_BETA_CODES="LAUNCH-2026:50,FRIENDS-ABCD" -> Map. Throws a plain-words error. */
-export function parseBetaCodes(v: string | undefined): Map<string, number | null> | undefined {
-  if (!v || !v.trim()) return undefined;
-  const m = new Map<string, number | null>();
-  for (const part of v.split(',').map(x => x.trim()).filter(Boolean)) {
-    const [code, max, extra] = part.split(':');
-    if (extra !== undefined || !/^[A-Za-z0-9-]{6,64}$/.test(code)) throw new Error(`TP_BETA_CODES: "${part.slice(0, 70)}" is not valid. Use 6-64 letters, digits or dashes, optionally followed by :max-uses (e.g. LAUNCH-2026:50)`);
-    if (max !== undefined && !/^[1-9][0-9]{0,6}$/.test(max)) throw new Error(`TP_BETA_CODES: the limit after "${code}:" must be a whole number from 1`);
-    m.set(code.toUpperCase(), max === undefined ? null : Number(max));
-  }
-  return m;
-}
 export interface SessionInfo { userId: string; email: string; emailVerified: boolean; csrfToken: string; }
 
 const LIMITS = {
@@ -77,43 +62,21 @@ export class Accounts {
 
   // ---------- sign up / verification ----------
   /** Always answers "check your email" for a valid request, whether or not the email already has an account. */
-  /** Invite-only while TP_BETA_CODES has codes or any admin-made code (SCOPE-13) is on. */
-  async betaOn() {
-    return !!this.o.betaCodes?.size || !!(await this.db.query(`SELECT 1 FROM invite_codes WHERE disabled_at IS NULL LIMIT 1`)).rows[0];
-  }
-  /** A usable code's account limit (null = none), or undefined if the code doesn't exist / is turned off. */
-  private async codeLimit(code: string, db: { query: Db['query'] } = this.db): Promise<{ max: number | null } | undefined> {
-    if (this.o.betaCodes?.has(code)) return { max: this.o.betaCodes.get(code)! };
-    const r = (await db.query(`SELECT max_uses FROM invite_codes WHERE code = $1 AND disabled_at IS NULL`, [code])).rows[0];
-    return r ? { max: r.max_uses ?? null } : undefined;
-  }
-  async signup(rawEmail: unknown, password: unknown, ip: string, rawCode?: unknown): Promise<{ ok: true } | { ok: false; error: 'invalid_email' | 'weak_password' | 'rate_limited' | 'invite_required' | 'invite_used_up'; message: string }> {
+  async signup(rawEmail: unknown, password: unknown, ip: string, profile: { name?: unknown; orgName?: unknown; passwordConfirm?: unknown } = {}): Promise<{ ok: true } | { ok: false; error: 'invalid_email' | 'weak_password' | 'password_mismatch' | 'invalid_name' | 'invalid_org_name' | 'rate_limited'; message: string }> {
     const email = normalizeEmail(rawEmail);
     if (!email) return { ok: false, error: 'invalid_email', message: 'Enter a valid email address' };
+    // SCOPE-18: name, organisation and the re-typed password are optional for API clients, checked when sent
+    const name = profile.name === undefined ? null : cleanPersonName(profile.name);
+    if (name === false) return { ok: false, error: 'invalid_name', message: 'Enter your name (1-100 visible characters).' };
+    const orgName = profile.orgName === undefined ? null : cleanPersonName(profile.orgName);
+    if (orgName === false) return { ok: false, error: 'invalid_org_name', message: 'Enter your organisation name (1-100 visible characters).' };
+    if (profile.passwordConfirm !== undefined && profile.passwordConfirm !== password) return { ok: false, error: 'password_mismatch', message: 'Passwords don\'t match.' };
     const weak = passwordProblem(password, email);
     if (weak) return { ok: false, error: 'weak_password', message: weak };
-    if (!(await this.take('signup_ip', ip))) return { ok: false, error: 'rate_limited', message: 'Too many sign-ups from your network. Try again later.' };   // before the code check: guessing codes is rate-limited
-    let code: string | null = null;
-    if (await this.betaOn()) {
-      const c = typeof rawCode === 'string' ? rawCode.trim().toUpperCase() : '';
-      if (c && /^[A-Z0-9-]{6,64}$/.test(c) && await this.codeLimit(c)) code = c;
-      else if (!(await this.db.query(`SELECT 1 FROM invites WHERE email = $1 AND accepted_at IS NULL AND expires_at > $2`, [email, this.now()])).rows[0])
-        return { ok: false, error: 'invite_required', message: c ? 'That invite code isn\'t valid. Check it and try again.' : 'TestPilot is in private beta. Enter the invite code you were given.' };
-    }
+    if (!(await this.take('signup_ip', ip))) return { ok: false, error: 'rate_limited', message: 'Too many sign-ups from your network. Try again later.' };
     const hash = await hashPassword(password as string); // always: same time for new and existing emails
-    const ins = await withTx(this.db, async tx => {
-      if (code) {
-        await tx.query(`SELECT pg_advisory_xact_lock(hashtext('beta:' || $1))`, [code]);   // two signups can't both take the last place
-        const lim = await this.codeLimit(code, tx);   // again, under the lock: it may have been turned off meanwhile
-        if (!lim) return 'turned_off' as const;
-        if (lim.max != null && (await tx.query(`SELECT count(*)::int n FROM beta_signups WHERE code = $1`, [code])).rows[0].n >= lim.max) return 'used_up' as const;
-      }
-      const r = await tx.query(`INSERT INTO users (email, password_hash) VALUES ($1, $2) ON CONFLICT (email) DO NOTHING RETURNING id`, [email, hash]);
-      if (code && r.rows[0]) await tx.query(`INSERT INTO beta_signups (user_id, code) VALUES ($1, $2)`, [r.rows[0].id, code]);
-      return r;
-    });
-    if (ins === 'used_up') return { ok: false, error: 'invite_used_up', message: 'That invite code has been used up. Ask for a new one.' };
-    if (ins === 'turned_off') return { ok: false, error: 'invite_required', message: 'That invite code isn\'t valid. Check it and try again.' };
+    // SCOPE-19: sign-up is open to everyone (the invite-code beta is over)
+    const ins = await this.db.query(`INSERT INTO users (email, password_hash, name, signup_org_name) VALUES ($1, $2, $3, $4) ON CONFLICT (email) DO NOTHING RETURNING id`, [email, hash, name, orgName]);
     if (ins.rows[0]) await this.sendVerification(ins.rows[0].id, email);
     else if (await this.take('signup_notice', email)) this.mail(email, 'Someone tried to sign up with your email',
       `Someone (maybe you) tried to create a TestPilot account with this email, but you already have one.\n\nLog in: ${this.o.appUrl}/login\nForgot your password? ${this.o.appUrl}/forgot-password\n\nIf this wasn't you, you can ignore this email.`);
@@ -139,8 +102,25 @@ export class Accounts {
   async verifyEmail(token: unknown): Promise<boolean> {
     const userId = await this.consume(token, 'verify_email');
     if (!userId) return false;
-    await this.db.query(`UPDATE users SET email_verified_at = COALESCE(email_verified_at, $2) WHERE id = $1`, [userId, this.now()]);
+    await withTx(this.db, async tx => {
+      await tx.query(`UPDATE users SET email_verified_at = COALESCE(email_verified_at, $2) WHERE id = $1`, [userId, this.now()]);
+      // SCOPE-18: create the organisation named at sign-up, once (the name is cleared in the same step).
+      // Someone with a pending invite joins that team instead.
+      // FOR UPDATE: a second confirmation link opened at the same moment waits here, then sees the name already cleared
+      const u = (await tx.query(`SELECT signup_org_name AS org_name, email FROM users WHERE id = $1 FOR UPDATE`, [userId])).rows[0];
+      if (!u || !u.org_name) return;
+      await tx.query(`UPDATE users SET signup_org_name = NULL WHERE id = $1`, [userId]);
+      const invited = (await tx.query(`SELECT 1 FROM invites WHERE email = $1 AND accepted_at IS NULL AND expires_at > $2 LIMIT 1`, [u.email, this.now()])).rows[0];
+      if (invited) return;
+      const org = (await tx.query(`INSERT INTO orgs (name) VALUES ($1) RETURNING id`, [u.org_name])).rows[0];
+      await tx.query(`INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'owner')`, [org.id, userId]);
+    });
     return true;
+  }
+
+  /** The person's name, if they gave one (SCOPE-18). */
+  async nameOf(userId: string): Promise<string | null> {
+    return (await this.db.query(`SELECT name FROM users WHERE id = $1`, [userId])).rows[0]?.name ?? null;
   }
 
   /** Atomically marks a one-time token used; returns its user, or null if unknown/expired/used. */
@@ -373,4 +353,13 @@ function denied(c: 'wrong' | 'rate_limited' | 'busy') {
   return c === 'wrong' ? { ok: false as const, error: 'wrong_password', message: 'Your current password is wrong.', status: 403 }
     : c === 'rate_limited' ? { ok: false as const, error: 'rate_limited', message: 'Too many wrong passwords. Wait 15 minutes.', status: 429 }
     : { ok: false as const, error: 'busy', message: 'Too busy right now. Try again in a moment.', status: 503 };
+}
+
+/** SCOPE-18: a person's or organisation's name as typed at sign-up. false = not acceptable. Same rules as org names:
+ *  1-100 characters, whitespace squeezed, no control / invisible / bidi-override characters. */
+function cleanPersonName(v: unknown): string | false {
+  if (typeof v !== 'string') return false;
+  const n = v.normalize('NFC').replace(/\s+/g, ' ').trim();
+  if (!n || n.length > 100 || /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(n)) return false;
+  return n;
 }

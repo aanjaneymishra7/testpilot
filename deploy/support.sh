@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Operator tool on the server (root):  sudo /opt/testpilot/deploy/support.sh <command>
 #   feedback [days]   beta feedback, newest first (default 7 days)
-#   beta-codes        accounts created per invite code
+#   beta-codes        accounts created per invite code (history from the invite-code beta)
 #   find <email | org name>, show <orgId>, history <orgId>, set-plan <orgId> <free|pro|team> --by <you> --reason "<why>"
 #   create-admin <email>, reset-admin <email>, list-admins   (SCOPE-14: the separate admin console at /admin)
 set -euo pipefail
