@@ -13,26 +13,19 @@ test('landing page: no leftover template placeholders, mobile-ready, real contac
   assert.doesNotMatch(page, /\{\{\s*[\w.$]+\s*\}\}|\[YOUR|<x-dc|<sc-for|support\.js/);
   assert.match(page, /<meta name="viewport" content="width=device-width, initial-scale=1">/);
   assert.match(page, /href="mailto:betasupport@testpilot\.ai\.id"/);
-  assert.equal((page.match(/<h3 /g) || []).length, 11, '8 checks + 3 steps');
+  assert.equal((page.match(/<h3[ >]/g) || []).length, 11, '8 checks + 3 steps');
 });
 
-test('landing page: sign-up and log-in go to the app, the invite form goes to the Google Form', () => {
+test('landing page: every link goes to sign-up or log-in in the app (open sign-up, SCOPE-19)', () => {
   for (const m of page.matchAll(/href="([^"#][^"]*)"/g)) {
     const href = m[1];
-    if (/^(https:\/\/fonts\.)|^mailto:|^\/$/.test(href)) continue;
-    assert.match(href, /^https:\/\/(app\.testpilot\.ai\.id\/(signup|login)|docs\.google\.com\/forms\/)/, `unexpected link ${href}`);
+    if (/^mailto:|^\/$/.test(href)) continue;
+    assert.match(href, /^https:\/\/app\.testpilot\.ai\.id\/(signup|login)$/, `unexpected link ${href}`);
   }
-  assert.match(page, /<form (id="join" )?action="https:\/\/docs\.google\.com\/forms\/d\/e\/[^"]+\/viewform"/);
-  assert.match(page, /<input id="site" name="entry\.1784148138" type="url" required/);
+  assert.doesNotMatch(page, /docs\.google\.com|invite code|Request an invite|Join the beta/i, 'no invite-only wording or invite form left');
   assert.ok((page.match(/https:\/\/app\.testpilot\.ai\.id\/signup/g) || []).length >= 3);
-});
-
-test('landing page: the header "Join the beta" button goes to the invite form on the page, not to sign-up', () => {
-  const btn = /<a href="([^"]+)"[^>]*>Join the beta<\/a>/.exec(page);
-  assert.ok(btn, 'the header button exists');
-  assert.equal(btn![1], '#join');
-  assert.match(page, /<form id="join" action="https:\/\/docs\.google\.com\/forms\//, 'the anchor is the invite form');
-  assert.match(page, /getElementById\('site'\)[^]*focus\(/, 'the website box gets the cursor');
+  const header = /<header[^]*?<\/header>/.exec(page)![0];
+  assert.match(header, /<a href="https:\/\/app\.testpilot\.ai\.id\/signup"[^>]*>Sign up free<\/a>/, 'the header button goes straight to sign-up');
 });
 
 test('Caddy: the landing block is valid, serves the landing folder on the domain and www, and leaves the app block alone', { skip: spawnSync('caddy', ['version']).status !== 0 && 'caddy not installed' }, () => {
@@ -83,7 +76,7 @@ function mp4Boxes(file: string): string[] {
 
 test('landing page: the tour section, its nav link and chapter buttons', () => {
   assert.match(page, /<a href="#tour"[^>]*>Watch the tour<\/a>/);
-  assert.match(page, /<section id="tour"[^>]*>\s*<h2[^>]*>Watch the full tour<\/h2>/);
+  assert.match(page, /<section id="tour"[^>]*>\s*(<div[^>]*>\s*)?<h2[^>]*>Watch the full tour<\/h2>/);
   const buttons = [...page.matchAll(/<button type="button" data-t="(\d+)" aria-label="Play from ([^"]+)"/g)];
   assert.equal(buttons.length, 7, 'one button per chapter');
   let last = -1;
@@ -118,4 +111,15 @@ test('landing page: the video file starts playing while it downloads and stays s
   assert.ok(boxes.indexOf('moov') < boxes.indexOf('mdat'), `index first (faststart): ${boxes.join(',')}`);
   assert.ok(statSync(mp4).size < 50 * 1024 * 1024, 'under 50 MB');
   assert.ok(statSync(MEDIA + 'testpilot-tutorial-poster.webp').size < 200 * 1024, 'poster under 200 KB');
+});
+
+// SCOPE-17: fonts are served from the landing folder, not Google
+test('landing page: fonts are self-hosted and the files exist', () => {
+  assert.doesNotMatch(page, /fonts\.googleapis\.com|fonts\.gstatic\.com/, 'no request to Google Fonts');
+  const urls = [...page.matchAll(/url\("([^"]+\.woff2)"\)/g)].map(m => m[1]);
+  assert.ok(urls.length >= 3, 'the page declares its fonts');
+  for (const u of urls) {
+    assert.match(u, /^fonts\/[\w.-]+\.woff2$/);
+    assert.ok(existsSync('deploy/landing/' + u), `${u} exists`);
+  }
 });

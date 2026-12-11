@@ -5,7 +5,7 @@
  *   node --import tsx scripts/support.ts set-plan <orgId> <free|pro|team> --by <operator> --reason "<why>"
  *   node --import tsx scripts/support.ts history <orgId>
  *   node --import tsx scripts/support.ts feedback [days, default 7]      (beta feedback, newest first)
- *   node --import tsx scripts/support.ts beta-codes                    (accounts created per invite code)
+ *   node --import tsx scripts/support.ts beta-codes                    (history: accounts created per invite code during the beta)
  *   node --import tsx scripts/support.ts create-admin <email>          (SCOPE-14: prints a one-time password + authenticator key)
  *   node --import tsx scripts/support.ts reset-admin <email>           (new one-time password + key; logs that admin out)
  *   node --import tsx scripts/support.ts list-admins

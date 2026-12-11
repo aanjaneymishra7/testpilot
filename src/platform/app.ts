@@ -44,8 +44,6 @@ import { AdminAuth } from '../admin/auth.js';
 import { accountRoutes } from '../accounts/account.js';
 
 export interface PlatformOptions {
-  /** SCOPE-11: private beta invite codes (see parseBetaCodes) */
-  betaCodes?: Map<string, number | null>;
   /** SCOPE-11: where in-app feedback is emailed */
   opsEmail?: string;
   /** Phase 14: alerts + PR reports after a self-hosted runner posts its result. */
@@ -110,14 +108,14 @@ export async function buildPlatform(o: PlatformOptions) {
     reply.header('referrer-policy', 'no-referrer');          // tokens in /verify-email?token=... never leak via Referer
     reply.header('cache-control', 'no-store');
   });
-  const accounts = new Accounts(o.db, o.mailer, { appUrl: o.appUrl, now: o.now, betaCodes: o.betaCodes });
+  const accounts = new Accounts(o.db, o.mailer, { appUrl: o.appUrl, now: o.now });
   const secureCookies = o.secureCookies ?? o.appUrl.startsWith('https:');
   await authRoutes(app, accounts, { appUrl: o.appUrl, secureCookies });
   const orgs = new Orgs(o.db, o.mailer, { appUrl: o.appUrl, now: o.now });
   const orgAccess = makeOrgAccess(orgs);
   await feedbackRoutes(app, o.db, o.mailer, { opsEmail: o.opsEmail, appUrl: o.appUrl });
   const adminAuth = new AdminAuth(o.db, o.secretBox, { now: o.now });
-  await adminRoutes(app, new Admin(o.db, accounts, orgs, o.betaCodes), adminAuth, { secureCookies });
+  await adminRoutes(app, new Admin(o.db, accounts, orgs), adminAuth, { secureCookies });
   await accountRoutes(app, accounts, o.db);
   await orgRoutes(app, orgs, orgAccess);
   const keys = new ApiKeys(o.db, { now: o.now });

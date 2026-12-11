@@ -7,7 +7,6 @@ import type { Db } from '../db/db.js';
 import { withTx } from '../db/db.js';
 import { UUID, OrgError } from '../orgs/service.js';
 import { planSummary, setPlanManually } from '../orgs/plans.js';
-import { randomInt } from 'node:crypto';
 import type { Accounts } from '../accounts/service.js';
 import type { Orgs } from '../orgs/service.js';
 
@@ -18,18 +17,9 @@ const reasonOf = (v: unknown) => {
   return r;
 };
 const queryOf = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 200) : '');
-const CODE_RE = /^[A-Z0-9-]{6,64}$/;
-const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // no 0/O or 1/I: easy to read out or type
-const randomCode = () => 'TP-' + [0, 1].map(() => Array.from({ length: 4 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('')).join('-');
-const codeOf = (v: unknown) => {
-  const c = typeof v === 'string' ? v.trim().toUpperCase() : '';
-  if (!CODE_RE.test(c)) throw new OrgError('bad_request', 400, 'An invite code is 6-64 letters, digits or dashes.');
-  return c;
-};
 
 export class Admin {
-  /** envCodes: TP_BETA_CODES (listed read-only next to the codes made here). */
-  constructor(private db: Db, private accounts: Accounts, private orgs: Orgs, private envCodes: Map<string, number | null> = new Map()) {}
+  constructor(private db: Db, private accounts: Accounts, private orgs: Orgs) {}
 
   async audit(admin: string, action: string, kind: 'user' | 'org' | 'run' | 'admin' | null, id: string | null, detail: Record<string, unknown> = {}) {
     await this.db.query(`INSERT INTO admin_audit (admin_email, action, target_kind, target_id, detail) VALUES ($1,$2,$3,$4,$5)`, [admin, action, kind, id, JSON.stringify(detail)]);
@@ -37,7 +27,7 @@ export class Admin {
 
   async overview() {
     const q = async (sql: string) => (await this.db.query(sql)).rows[0];
-    const [users, orgs, runs, queue, feedback, beta] = await Promise.all([
+    const [users, orgs, runs, queue, feedback] = await Promise.all([
       q(`SELECT count(*)::int total, count(*) FILTER (WHERE created_at > now() - interval '7 days')::int new7d, count(*) FILTER (WHERE suspended_at IS NOT NULL)::int suspended FROM users`),
       q(`SELECT count(*)::int total, count(*) FILTER (WHERE suspended_at IS NOT NULL)::int suspended FROM orgs`),
       q(`SELECT count(*) FILTER (WHERE created_at > now() - interval '1 day')::int AS last_day, count(*) FILTER (WHERE created_at > now() - interval '7 days')::int AS last_week,
@@ -45,25 +35,23 @@ export class Admin {
       q(`SELECT count(*) FILTER (WHERE status = 'queued')::int queued, count(*) FILTER (WHERE status = 'running')::int running,
            extract(epoch FROM now() - min(created_at) FILTER (WHERE status = 'queued'))::int oldest_queued_s FROM runs WHERE status IN ('queued', 'running')`),
       this.db.query(`SELECT at, email, rating, page, message FROM feedback ORDER BY at DESC LIMIT 10`).then(r => r.rows),
-      this.db.query(`SELECT code, count(*)::int accounts, max(at) last_used FROM beta_signups GROUP BY code ORDER BY code`).then(r => r.rows),
     ]);
-    return { users, orgs, runs, queue, feedback, betaCodes: beta };
+    return { users, orgs, runs, queue, feedback };
   }
 
   async user(admin: string, id: string) {
     if (!UUID.test(id)) throw new OrgError('not_found', 404, 'Not found');
     const u = (await this.db.query(`SELECT id, email, created_at, email_verified_at, suspended_at, suspended_reason, suspended_by FROM users WHERE id = $1`, [id])).rows[0];
     if (!u) throw new OrgError('not_found', 404, 'Not found');
-    const [orgs, sessions, beta, feedback, runs] = await Promise.all([
+    const [orgs, sessions, feedback, runs] = await Promise.all([
       this.db.query(`SELECT o.id, o.name, o.plan, o.suspended_at, m.role, m.created_at AS joined FROM memberships m JOIN orgs o ON o.id = m.org_id WHERE m.user_id = $1 ORDER BY m.created_at`, [id]),
       this.db.query(`SELECT count(*)::int active, max(last_seen_at) last_seen FROM sessions WHERE user_id = $1 AND expires_at > now()`, [id]),
-      this.db.query(`SELECT code, at FROM beta_signups WHERE user_id = $1`, [id]),
       this.db.query(`SELECT at, rating, page, message FROM feedback WHERE user_id = $1 ORDER BY at DESC LIMIT 20`, [id]),
       this.db.query(`SELECT r.id, r.org_id, o.name AS org_name, r.kind, r.status, r.target_url, r.created_at FROM runs r JOIN orgs o ON o.id = r.org_id
         WHERE r.created_by_user = $1 ORDER BY r.created_at DESC LIMIT 20`, [id]),
     ]);
     await this.audit(admin, 'view_user', 'user', id);
-    return { user: u, orgs: orgs.rows, sessions: sessions.rows[0], betaCode: beta.rows[0] ?? null,
+    return { user: u, orgs: orgs.rows, sessions: sessions.rows[0],
       feedback: feedback.rows, runs: runs.rows };
   }
 
@@ -282,47 +270,6 @@ export class Admin {
       ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'major' THEN 1 WHEN 'minor' THEN 2 ELSE 3 END, id LIMIT 200`, [id])).rows;
     await this.audit(admin, 'view_run', 'run', id, { org: r.org_name });
     return { run: r, findings };
-  }
-
-  // ---------- SCOPE-13: invite codes ----------
-  async inviteCodes() {
-    const used = new Map<string, { accounts: number; last_used: string | null }>((await this.db.query(
-      `SELECT code, count(*)::int accounts, max(at) last_used FROM beta_signups GROUP BY code`)).rows.map(r => [r.code, { accounts: r.accounts, last_used: r.last_used }]));
-    const made = (await this.db.query(`SELECT code, note, max_uses, created_by, created_at, disabled_at FROM invite_codes ORDER BY created_at DESC LIMIT 1000`)).rows;
-    const codes = [
-      ...made.map(r => ({ code: r.code, source: 'admin', note: r.note, maxUses: r.max_uses, createdBy: r.created_by, createdAt: r.created_at, active: !r.disabled_at, ...(used.get(r.code) ?? { accounts: 0, last_used: null }) })),
-      ...[...this.envCodes].map(([code, max]) => ({ code, source: 'settings', note: null, maxUses: max, createdBy: null, createdAt: null, active: true, ...(used.get(code) ?? { accounts: 0, last_used: null }) })),
-    ];
-    return { inviteOnly: this.envCodes.size > 0 || made.some(r => !r.disabled_at), codes };
-  }
-
-  async createInviteCode(admin: string, body: Record<string, unknown>) {
-    const note = typeof body.note === 'string' ? body.note.trim() : '';
-    if (note.length < 1 || note.length > 200) throw new OrgError('bad_request', 400, 'Say who the code is for (1-200 characters).');
-    const rawMax = body.maxUses;
-    let maxUses: number | null = null;
-    if (rawMax !== undefined && rawMax !== null && rawMax !== '') {
-      const n = typeof rawMax === 'number' ? rawMax : typeof rawMax === 'string' && /^[0-9]{1,6}$/.test(rawMax.trim()) ? Number(rawMax.trim()) : NaN;
-      if (!Number.isInteger(n) || n < 1 || n > 100000) throw new OrgError('bad_request', 400, 'The account limit is a whole number from 1 to 100000, or leave it empty for no limit.');
-      maxUses = n;
-    }
-    const custom = typeof body.code === 'string' && body.code.trim() !== '';
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const code = custom ? codeOf(body.code) : randomCode();
-      if (this.envCodes.has(code)) { if (custom) throw new OrgError('conflict', 409, 'That code is already set in the server settings (TP_BETA_CODES).'); continue; }
-      const r = await this.db.query(`INSERT INTO invite_codes (code, note, max_uses, created_by) VALUES ($1, $2, $3, $4) ON CONFLICT (code) DO NOTHING RETURNING code`, [code, note, maxUses, admin]);
-      if (r.rows[0]) { await this.audit(admin, 'create_invite_code', null, null, { code, note, maxUses }); return { code, note, maxUses }; }
-      if (custom) throw new OrgError('conflict', 409, 'That code already exists. Pick another one.');
-    }
-    throw new OrgError('conflict', 409, 'Could not make a unique code. Try again.');
-  }
-
-  async setInviteCodeActive(admin: string, rawCode: unknown, active: boolean) {
-    const code = codeOf(rawCode);
-    const r = await this.db.query(`UPDATE invite_codes SET disabled_at = ${active ? 'NULL' : 'now()'} WHERE code = $1 RETURNING code`, [code]);
-    if (!r.rows[0]) throw new OrgError('not_found', 404, this.envCodes.has(code) ? 'That code comes from the server settings (TP_BETA_CODES); change it there.' : 'No such invite code.');
-    await this.audit(admin, active ? 'enable_invite_code' : 'disable_invite_code', null, null, { code });
-    return { code, active };
   }
 
   async auditLog(beforeId: unknown) {

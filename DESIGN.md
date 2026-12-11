@@ -1,30 +1,39 @@
 # TestPilot dashboard design system
 
-Neo-brutalist, built for people deciding pass / fail. Files: `src/dashboard/static/app.css` (tokens + components),
-`app.js` (helpers: `icon`, `panel`, `pageHead`, `empty`, `msg`, `statusChip`, `toast`, `confirmBox`, `skeleton`).
+Swiss / enterprise SaaS, calm and precise, built for people deciding pass / fail (SCOPE-17). Files: `src/dashboard/static/app.css` (tokens +
+components), `app.js` (helpers: `icon`, `panel`, `pageHead`, `empty`, `msg`, `statusChip`, `toast`, `confirmBox`, `skeleton`).
+The landing page (`deploy/landing/index.html`) uses the same palette and type.
 
-- **Colour means something.** Paper + ink base. Pastels only as signals:
-  - mint: passed
-  - coral: failed / major
-  - butter: running / warning
-  - lavender: queued / focus
-  - sky: info
-  - lime: brand + primary action
+- **Colour means something.** Neutral greys, white panels, one blue accent (`--accent`) for primary actions, links,
+  focus and the current page. Status colours only for status, as a tinted chip with coloured text:
+  - ok (green): passed
+  - bad (red): failed / major / critical
+  - warn (amber): running / warning / minor
+  - info (blue): info
+  - neutral grey: queued / cancelled
 
-  Text on pastels is always `--on-pastel` (dark), in both themes.
-- **Edges and shadows.** 2px ink borders. Hard offset shadows only on panels, buttons and the stat strip, never on rows
-  or chips. Radii are small (4 / 6 / 10px); chips are square-cornered, not pills.
+  Each has `--x-text`, `--x-tint` and `--x-line` in both themes.
+- **Edges and shadows.** 1px hairlines (`--line`, `--edge` for inputs). Soft shadows only: `--elev-1` on panels,
+  buttons and inputs, `--elev-3` on things that float (dialogs, toasts, the mobile drawer). No offset shadows, no hover
+  jumps. Radii 4 / 6 / 8px; chips are pills.
 - **Type:**
-  - Bricolage Grotesque for headings (800, tight tracking)
-  - IBM Plex Sans for text
-  - IBM Plex Mono for URLs, keys, ids and eyebrow labels
+  - Inter for all interface text, headings at 600; scale 12 / 13 / 14 / 16 / 18 / 22 / 28px (`--fs-*`)
+  - IBM Plex Mono only for technical metadata: URLs, keys, ids, code, timings
+  - labels are sentence case, never all caps
+- **Colour tokens:** surfaces (`--paper`, `--paper-2`, `--surface`, `--surface-2`, `--surface-3`), text (`--ink`,
+  `--ink-2`, `--ink-3`), borders (`--line`, `--edge`), brand (`--accent`, `--accent-hover`, `--accent-tint`,
+  `--accent-text`, `--on-accent`, `--focus`), status (`--{ok,bad,warn,info}-{text,tint,line}`), charts (`--chart-*`),
+  `--elev-1`, `--elev-3`, `--scrim`, `--inverse-*`. Light is neutral grey and white; dark is layered charcoal.
+- **Layout:** 250px sidebar, 64px top bar (breadcrumbs, Feedback, theme, account menu), 8px spacing grid.
+- **Components:** buttons, inputs, selects, account dropdown, dialogs, tables, analytics cards (`.kpi`), chart
+  (`.chart`), status chips, underlined tabs, tooltips (`data-tip`), toasts, skeletons, empty states.
 - **Spacing scale:** 4 / 8 / 12 / 16 / 24 / 32 / 48 / 64 (`--s1`…`--s8`).
 - **Themes:** `data-theme` on `<html>`, set before first paint by `theme.js` (saved choice, else the system setting).
 - **Motion:**
-  - staggered rise on page entry, press-down buttons, toast slide-in, meter/bar growth, skeleton shimmer
+  - a short fade on page entry, toast slide-in, meter/bar growth, skeleton shimmer
   - all of it is off with `prefers-reduced-motion`
 - **Accessibility:**
-  - skip link; visible lavender focus ring
+  - skip link; visible accent focus ring
   - real `<dialog>` for confirmations
   - the mobile drawer takes focus, closes with Esc and is out of the Tab order when closed
   - the theme toggle and icon-only buttons carry labels
@@ -32,5 +41,5 @@ Neo-brutalist, built for people deciding pass / fail. Files: `src/dashboard/stat
   Icons are Lucide shape data drawn with `createElementNS` and tagged `data-icon`.
 - **Icons:** regenerate with `node scripts/build-icons.mjs` (add names to its list).
 
-Licences: Lucide icons (ISC). Bricolage Grotesque and IBM Plex fonts (SIL Open Font License 1.1), self-hosted from
+Licences: Lucide icons (ISC). Inter and IBM Plex Mono fonts (SIL Open Font License 1.1), self-hosted from
 the `@fontsource` packages.
