@@ -201,7 +201,9 @@ export class Runs {
       CASE WHEN f.muted_retro AND m.expires_at IS NOT NULL AND m.expires_at <= now() THEN NULL ELSE f.muted_by END AS muted_by
       FROM findings f LEFT JOIN mute_rules m ON m.id = f.muted_by WHERE f.run_id = $1 AND f.org_id = $2 ORDER BY f.id`, [id, orgId])).rows;
     const files = (await this.db.query(`SELECT name, size, content_type FROM run_files WHERE run_id = $1 AND org_id = $2 ORDER BY name`, [id, orgId])).rows;
-    return { ...r, findings, files };
+    // SCOPE-20: did this run create its project's baseline? (the run page words a first run differently)
+    const baseline_seeded = !!r.project_id && !!(await this.db.query(`SELECT 1 FROM baseline_history WHERE run_id = $1 AND org_id = $2 AND action = 'seeded' LIMIT 1`, [id, orgId])).rows[0];
+    return { ...r, baseline_seeded, findings, files };
   }
 
   /** Queued -> cancelled now. Running -> the worker stops it at its next heartbeat. */

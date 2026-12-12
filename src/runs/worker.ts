@@ -127,7 +127,7 @@ export class Worker {
         if (!specText) throw new Error('The API spec for this run was deleted');
         const values: Record<string, string> = secrets.identities ?? {};
         const brand = (await this.db.query(`SELECT report_brand FROM orgs WHERE id = $1`, [job.org_id])).rows[0]?.report_brand ?? undefined;
-        const apiCfg = { ...job.config, kind: 'api', specText, guard: this.o.apiGuard, brand,
+        const apiCfg = { ...job.config, kind: 'api', specText, guard: this.o.apiGuard, brand, allowPrivate: !!this.o.allowPrivateTargets,   // SCOPE-20: same switch as website runs
           identities: (job.config.identities ?? []).map((i: any) => ({ ...i, value: values[i.name] })),
           approvedHosts: (await this.o.verifiedHosts?.(job.org_id)) ?? [] };
         result = await Promise.race([
