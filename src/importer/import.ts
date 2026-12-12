@@ -68,7 +68,10 @@ export function importScript(src: string): Imported {
       if (/\.not\.|should\(\s*['"]not\./.test(line)) return b.skip(n, line, 'negative checks are not supported');
       const t = re(String.raw`(?:toHaveText|toContainText|have\.text|contain(?:\.text)?|include\.text)['"]?\s*[,(]\s*${str}`).exec(line);
       if (t) return b.step({ action: 'check', expect: `the page shows ${q(S(t, 1))}` }, n, line);
-      const g = re(String.raw`(?:getByText\(|getByRole\([^)]*name\s*:|cy\.contains\()\s*${str}`).exec(line) ?? re(String.raw`text\s*=\s*([^'"\n]{1,200})['"]`).exec(line);
+      // cy.contains('h1', 'Log in'): the second value is the text, the first only narrows where to look (SCOPE-20)
+      const cc = re(String.raw`cy\.contains\(\s*(?:${str}\s*,\s*)?${str}`).exec(line);
+      if (cc) return b.step({ action: 'check', expect: `the page shows ${q(S(cc, 4))}` }, n, line);
+      const g = re(String.raw`(?:getByText\(|getByRole\([^)]*name\s*:)\s*${str}`).exec(line) ?? re(String.raw`text\s*=\s*([^'"\n]{1,200})['"]`).exec(line);
       if (g) return b.step({ action: 'check', expect: `the page shows ${q(S(g, 1) || g[1])}` }, n, line);
       return b.skip(n, line, 'this check has no text TestPilot can look for');
     }
@@ -185,7 +188,10 @@ export function readXlsx(buf: Buffer): string[][] {
     files.set(name, out);
   }
   const sheet = files.get('xl/worksheets/sheet1.xml')?.toString('utf8'); if (!sheet) throw new ImportError('No worksheet found in the Excel file.');
-  const unx = (s: string) => s.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+  // numeric references (&#10; &#8377; &#x2013;) before &amp;, so "&amp;#65;" stays the literal text "&#65;" (SCOPE-20)
+  const num = (m: string, n: number) => n > 0 && n <= 0x10ffff && (n < 0xd800 || n > 0xdfff) ? String.fromCodePoint(n) : m;
+  const unx = (s: string) => s.replace(/<[^>]+>/g, '').replace(/&#x([0-9a-f]{1,6});/gi, (m, h) => num(m, parseInt(h, 16))).replace(/&#([0-9]{1,7});/g, (m, d) => num(m, Number(d)))
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
   const shared = elements(files.get('xl/sharedStrings.xml')?.toString('utf8') ?? '', 'si', 100_000).map(x => unx(elements(x.body, 't', 1000).map(t => t.body).join('').slice(0, 10_000)));
   const rows: string[][] = [];
   for (const row of elements(sheet, 'row', 5001)) {

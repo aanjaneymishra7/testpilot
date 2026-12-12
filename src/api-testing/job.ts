@@ -6,7 +6,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { RunResult, Finding } from '../engine/types.js';
-import type { GuardOptions } from '../net/guard.js';
+import { isPrivateTarget, type GuardOptions } from '../net/guard.js';
 import { importSpec } from './spec.js';
 import { ApiClient, type Identity } from './client.js';
 import { resolveIdentity } from './auth-flows.js';
@@ -22,12 +22,20 @@ export interface ApiRunConfig {
   specText: string;
   identities: Identity[];                          // with values (decrypted in the worker only)
   aggressive?: boolean; allowDelete?: boolean; rateLimitProbe?: boolean; maxRequests?: number;
+  /** set by the worker from ALLOW_PRIVATE_TARGETS (self-hosted / development) */ allowPrivate?: boolean;
   approvedHosts?: Array<{ host: string; includeSubdomains: boolean }>;
   guard?: GuardOptions;
 }
 
 export function hostMatcher(list: Array<{ host: string; includeSubdomains: boolean }> = []) {
   return (h: string) => list.some(d => h === d.host || (d.includeSubdomains && h.endsWith('.' + d.host)));
+}
+
+/** SCOPE-20: the website rule, for APIs. Private addresses (your machine, company network) are reachable only when the
+ *  server allows them AND the API under test is itself private (testing localhost:3000). A public API never unlocks them,
+ *  so its responses can't be used to reach your local services. Cloud metadata stays blocked either way (the guard). */
+export async function privateAddressesAllowed(cfg: Pick<ApiRunConfig, 'url' | 'allowPrivate' | 'guard'>): Promise<boolean> {
+  return !!cfg.allowPrivate && await isPrivateTarget(cfg.url, cfg.guard ?? {});
 }
 
 export async function executeApiRun(cfg: ApiRunConfig, run: RunResult, outRoot: string): Promise<RunResult> {
@@ -37,11 +45,12 @@ export async function executeApiRun(cfg: ApiRunConfig, run: RunResult, outRoot: 
   try {
     const model = importSpec(cfg.specText);
     const mode = cfg.aggressive ? 'active' : 'read-only';
+    const allowPrivate = await privateAddressesAllowed(cfg);
     const client = new ApiClient({ targetUrl: cfg.url, mode, allowDelete: !!cfg.allowDelete && !!cfg.aggressive, maxRequests: Math.min(cfg.maxRequests ?? 2000, 2000),
-      isApprovedHost: hostMatcher(cfg.approvedHosts), guard: cfg.guard });
+      isApprovedHost: hostMatcher(cfg.approvedHosts), guard: cfg.guard, allowPrivate });
     for (const i of cfg.identities) client.addSecrets(i.value);
     // Phase 14: identities that log in by themselves become bearer tokens first
-    const identities = await Promise.all(cfg.identities.map(i => resolveIdentity(i, cfg.url, { guard: cfg.guard, isApprovedHost: hostMatcher(cfg.approvedHosts), secrets: s => client.addSecrets(s) })));
+    const identities = await Promise.all(cfg.identities.map(i => resolveIdentity(i, cfg.url, { guard: allowPrivate ? { ...cfg.guard, allowPrivate: true } : cfg.guard, isApprovedHost: hostMatcher(cfg.approvedHosts), secrets: s => client.addSecrets(s) })));
     const knownUsernames = cfg.identities.filter(i => i.kind === 'login').flatMap(i => { try { const b = JSON.parse(i.value ?? '').body ?? {}; const v = b.username ?? b.email ?? b.user ?? b.login; return typeof v === 'string' ? [v] : []; } catch { return []; } });
     const r = await runApiTests({ model, client, targetUrl: cfg.url, identities, mode, rateLimitProbe: !!cfg.rateLimitProbe && !!cfg.aggressive, knownUsernames });
     run.findings = r.findings.map(f => ({ type: f.type as Finding['type'], severity: f.severity, url: f.url ?? cfg.url, message: f.message, evidence: { endpoint: f.endpoint, requests: f.evidence } }));

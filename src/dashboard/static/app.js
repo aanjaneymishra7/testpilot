@@ -765,7 +765,18 @@
         d.kind === 'a11y' && d.details ? h('ul', {}, [...(d.details.newIssues || []).map(x => h('li', {}, 'new: ' + x)), ...(d.details.fixedIssues || []).map(x => h('li', {}, 'fixed: ' + x)), d.details.seeded ? h('li', {}, 'Accessibility checks turned on: today\'s ' + d.details.count + ' issue(s) are the starting point.') : null]) : null,
         d.kind === 'behaviour' && d.details ? h('ul', {}, [...(d.details.newFindings || []).map(f => h('li', {}, 'new: ' + f)), ...(d.details.missingPages || []).map(p => h('li', {}, 'missing page: ' + p))]) : null,
         d.decision ? h('p', { class: 'muted' }, d.decision + ' by ' + (d.decided_by || '?')) : h('div', { class: 'decision' }, act(d.key, 'accept'), ' ', act(d.key, 'reject'))))
-        : msg(r.verdict === 'no-baseline' ? 'First run: this is now the baseline.' : 'No changes against the baseline.', r.verdict === 'no-baseline' ? null : 'ok'));
+        : nothingToReview(r));
+  }
+  /** SCOPE-20: what the comparison panel says when it has no differences to list. A run with failed tests is marked
+   *  "regressions" even when every screen matches (or on the first run, which becomes the baseline), so never say
+   *  "no changes" in green then. */
+  function nothingToReview(r) {
+    const failed = (r.findings || []).filter(f => f.type === 'journey' && (f.severity === 'major' || f.severity === 'critical') && !f.muted_by).length;
+    const tests = failed + ' test' + (failed === 1 ? '' : 's') + ' failed';
+    const first = r.verdict === 'no-baseline' || r.baseline_seeded;
+    if (first) return failed ? msg('First run: this is now the baseline. ' + tests + ': see Findings above.', 'warn') : msg('First run: this is now the baseline.');
+    if (r.verdict === 'regressions') return msg('No visual changes, but ' + (failed ? tests : 'some tests failed') + ', so this run counts as having regressions. See Findings above.', 'warn');
+    return msg('No changes against the baseline.', 'ok');
   }
   /** Phase 9: the run's plain-language instructions, step by step (status, reason, screenshot). Page content shown as text. */
   function journeySection(r, base, active) {

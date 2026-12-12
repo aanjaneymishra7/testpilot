@@ -71,3 +71,26 @@ test('route: preview is org-scoped; the dashboard imports and saves; names shown
     assert.deepEqual(errors, []);
   } finally { await browser.close(); await t.app.close(); }
 });
+
+// SCOPE-20 bug 2: cy.contains(selector, text) in a check uses the TEXT, not the selector
+test('Cypress: cy.contains("h1", "Log in") checks for "Log in"', () => {
+  const r = importFile('login.cy.js', Buffer.from(`it('Login page', () => {
+  cy.visit('/login');
+  cy.contains('h1', 'Log in').should('be.visible');
+  cy.contains("button", "Sign in").should('exist');
+  cy.contains('Welcome').should('be.visible');
+});`));
+  assert.deepEqual(r.tests[0].plan, [{ action: 'goto', url: '/login' }, { action: 'check', expect: 'the page shows "Log in"' },
+    { action: 'check', expect: 'the page shows "Sign in"' }, { action: 'check', expect: 'the page shows "Welcome"' }]);
+});
+
+// SCOPE-20 bug 3: Excel numeric character references (&#10; &#8377; &#x2013;) are decoded; invalid ones and &amp;#65; stay literal
+test('Excel: numeric character codes are decoded', () => {
+  const x = importFile('entities.xlsx', fx('entities.xlsx'));
+  assert.equal(x.tests[0].name, 'Price–check');
+  const expect = (x.tests[0].plan.at(-1) as any).expect as string;
+  assert.match(expect, /Total ₹1,499\s+incl\. tax/, expect);
+  assert.match(expect, /&#65;/, '&amp;#65; is the literal text &#65;');
+  assert.match(expect, /&#0; &#1114112;/, 'codes that are not real characters are left as they are');
+  assert.doesNotMatch(expect, /&#8377;|&#10;/);
+});

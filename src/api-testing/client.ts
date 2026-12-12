@@ -22,6 +22,8 @@ export interface ClientOptions {
   allowDelete?: boolean;
   maxRequests?: number; perHostRps?: number; timeoutMs?: number; maxBodyBytes?: number; evidenceBytes?: number;
   guard?: GuardOptions;
+  /** private addresses reachable (SCOPE-20: only when the server allows it and the API under test is itself private) */
+  allowPrivate?: boolean;
 }
 export interface ApiResponse { ok: true; status: number; headers: Record<string, string>; body: string; truncated: boolean; ms: number; }
 export interface Blocked { ok: false; reason: 'host_not_allowed' | 'read_only' | 'delete_not_allowed' | 'budget_exhausted' | 'blocked_address' | 'timeout' | 'network_error'; detail: string; }
@@ -118,7 +120,7 @@ export class ApiClient {
     const t0 = performance.now();
     try {
       const res = await guardedFetch(req.url, { method: req.method, headers, body: req.body, signal: AbortSignal.timeout(this.o.timeoutMs ?? 15_000) },
-        { ...this.o.guard, allowPrivate: false }, 0, this.o.maxBodyBytes ?? 1024 * 1024);
+        { ...this.o.guard, allowPrivate: !!this.o.allowPrivate }, 0, this.o.maxBodyBytes ?? 1024 * 1024);
       const body = req.method === 'HEAD' ? '' : await res.text();
       const h: Record<string, string> = {}; res.headers.forEach((v, k) => { h[k] = v; });
       const r: ApiResponse = { ok: true, status: res.status, headers: h, body, truncated: !!h['x-testpilot-truncated'], ms: Math.round(performance.now() - t0) };
