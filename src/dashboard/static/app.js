@@ -95,13 +95,47 @@
     });
   }
   /** Busy state for any async button action. */
+  /** A button's click handler that can't run twice at once: the button is disabled (and shows busy) until it finishes. */
+  const once = fn => async e => { const b = e.currentTarget; if (!b || b.disabled) return; b.disabled = true; b.classList.add('is-busy');
+    try { await fn(e); } finally { b.disabled = false; b.classList.remove('is-busy'); } };
   async function busy(btn, fn) { btn.disabled = true; btn.classList.add('is-busy'); try { return await fn(); } finally { btn.disabled = false; btn.classList.remove('is-busy'); } }
   function copyBtn(text) {
     return h('button', { type: 'button', class: 'secondary sm', onclick: async () => { try { await navigator.clipboard.writeText(text); toast('Copied to clipboard'); } catch { toast('Copy failed: select and copy it manually', 'error'); } } }, icon('copy', 'sm'), 'Copy');
   }
 
   /** Renders a page with a staggered entrance (CSS handles reduced motion). */
+  /** Re-show the current page after a change, in place: no entrance animation, same scroll position, and the
+   *  control you were using keeps focus. keep: also put back open sections and anything typed but not saved,
+   *  for refreshes the person didn't ask for (a running run refreshes itself every few seconds). After a save
+   *  they are not put back, so a sent form comes back empty. */
+  let quiet = 0;
+  const fieldKey = el => {
+    if (!el || el === document.body || !$app.contains(el)) return null;
+    const tag = el.tagName.toLowerCase();
+    if (el.id) return '#' + CSS.escape(el.id);
+    for (const a of ['aria-label', 'name', 'data-tip']) { const v = el.getAttribute(a); if (v) return tag + '[' + a + '="' + CSS.escape(v) + '"]'; }
+    // no name: its position in the page (the same place after a refresh that changed nothing around it)
+    const path = []; for (let n = el; n && n !== $app; n = n.parentElement) path.unshift(':nth-child(' + ([...n.parentElement.children].indexOf(n) + 1) + ')');
+    return path.length ? ':scope > ' + path.join(' > ') : null;
+  };
+  const detailsKeys = () => { const seen = new Map();
+    return [...$app.querySelectorAll('details')].map(d => { const t = (d.querySelector('summary') || {}).textContent || ''; const n = (seen.get(t) || 0) + 1; seen.set(t, n); return { d, k: t + '#' + n }; }); };
+  async function again(pageFn, keep) {
+    const y = scrollY, focusKey = fieldKey(document.activeElement), wasInPage = $app.contains(document.activeElement) && document.activeElement !== $app;
+    const open = new Map(keep ? detailsKeys().map(x => [x.k, x.d.open]) : []);
+    const typed = !keep ? [] : [...$app.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]), textarea')]
+      .filter(el => el.value !== el.defaultValue && el.type !== 'password').map(el => [fieldKey(el), el.value]).filter(([k]) => k);
+    quiet++;
+    try { await pageFn(); } finally { quiet--; }
+    for (const { d, k } of detailsKeys()) if (open.has(k)) d.open = open.get(k);   // opened or closed, as the person left it
+    for (const [k, v] of typed) { const el = $app.querySelector(k); if (el && el.value === el.defaultValue) el.value = v; }
+    scrollTo(0, y);
+    const back = focusKey && $app.querySelector(focusKey);
+    if (back && !back.disabled) back.focus({ preventScroll: true });
+    else if (wasInPage) $app.focus({ preventScroll: true });   // the control is gone (e.g. a removed row): stay in the page, not at the top
+  }
   function render(...nodes) {
+    if (quiet) { fill($app, ...nodes); crumbs(null); return; }
     $app.classList.remove('enter'); fill($app, ...nodes);
     crumbs(null);
     [...$app.children].forEach((c, i) => c.style.setProperty('--i', String(Math.min(i, 8))));
@@ -418,8 +452,8 @@
     startView.hidden = !st.startOrg;
     const devices = tw(h('table', { id: 'devices' }, h('tr', {}, h('th', {}, 'Device'), h('th', {}, 'Logged in'), h('th', {}, 'Last active'), h('th', {}, h('span', { class: 'sr-only' }, 'Action'))),
       a.sessions.map((x, i) => h('tr', {}, h('td', {}, x.current ? h('strong', {}, 'This device') : 'Device ' + (i + 1)), h('td', {}, when(x.createdAt)), h('td', {}, when(x.lastSeenAt)),
-        h('td', {}, x.current ? '' : h('button', { type: 'button', class: 'secondary sm', onclick: async e => { await busy(e.currentTarget, () => api('POST', '/account/sessions/' + encodeURIComponent(x.id) + '/logout', {})); toast('Logged out that device'); settingsPage(); } }, icon('log-out', 'sm'), 'Log out'))))));
-    const others = a.sessions.length > 1 ? h('button', { type: 'button', class: 'secondary', onclick: async e => { const r = await busy(e.currentTarget, () => api('POST', '/account/logout-others', {})); toast(r.message); settingsPage(); } }, 'Log out all other devices') : null;
+        h('td', {}, x.current ? '' : h('button', { type: 'button', class: 'secondary sm', onclick: async e => { await busy(e.currentTarget, () => api('POST', '/account/sessions/' + encodeURIComponent(x.id) + '/logout', {})); toast('Logged out that device'); again(() => settingsPage()); } }, icon('log-out', 'sm'), 'Log out'))))));
+    const others = a.sessions.length > 1 ? h('button', { type: 'button', class: 'secondary', onclick: async e => { const r = await busy(e.currentTarget, () => api('POST', '/account/logout-others', {})); toast(r.message); again(() => settingsPage()); } }, 'Log out all other devices') : null;
     const pw = form([['currentPassword', 'Current password', 'password', { autocomplete: 'current-password' }], ['newPassword', 'New password (10+ characters)', 'password', { autocomplete: 'new-password' }]], 'Change password',
       async d => (await api('POST', '/account/password', d)).message, { icon: 'key-round' });
     const del = a.deletion.blockedBy.length
@@ -586,7 +620,7 @@
     const active = r.status === 'queued' || r.status === 'running' || (!!r.project_id && !r.verdict && (r.status === 'passed' || r.status === 'failed'));
     const sev = s => live.filter(f => f.severity === s).length;
     const journey = (r.summary && r.summary.journey) || [];
-    const actions = active ? h('button', { type: 'button', class: 'secondary', onclick: async e => { await busy(e.currentTarget, () => api('POST', base + '/cancel')); toast('Cancelling the run'); runPage(orgId, runId); } }, icon('square'), 'Cancel run')
+    const actions = active ? h('button', { type: 'button', class: 'secondary', onclick: async e => { await busy(e.currentTarget, () => api('POST', base + '/cancel')); toast('Cancelling the run'); again(() => runPage(orgId, runId)); } }, icon('square'), 'Cancel run')
       : h('button', { type: 'button', class: 'danger', onclick: async () => { if (await confirmBox('Delete this run?', 'Its findings, screenshots and files are removed. This cannot be undone.', 'Delete run', true)) { await api('DELETE', base); toast('Run deleted'); go('/app/orgs/' + id(orgId)); } } }, icon('trash-2'), 'Delete run');
     const rep = r.files.find(f => f.name === 'TestPilot-report.pdf') || r.files.find(f => f.name === 'TestPilot-report.html');
     const actionsAll = rep && !active ? h('div', { class: 'head-actions' }, h('a', { class: 'btn btn-primary', id: 'download-report', href: base + '/files/' + encodeURIComponent(rep.name), download: rep.name }, icon('download'), 'Download report'), actions) : actions;
@@ -603,7 +637,7 @@
         r.summary && r.summary.auth ? msg('Login: ' + (r.summary.auth.loggedIn ? 'succeeded' : 'FAILED') + ' as ' + r.summary.auth.identifier, r.summary.auth.loggedIn ? 'ok' : 'error') : null,
         panel('Findings (' + other.length + ')', 'list-checks', null,
           other.length ? tw(h('table', { class: 'stack-sm' }, h('tbody', {}, other.map(f => h('tr', {}, h('td', {}, sevChip(f.severity)),
-            h('td', {}, f.message, f.details && f.details.requests && f.details.requests.length ? h('details', {}, h('summary', {}, 'Evidence'), h('pre', { class: 'mono' }, JSON.stringify(f.details.requests, null, 2))) : null, !active ? explainBox(orgId, runId, r.findings.indexOf(f)) : null, r.project_id && !active ? muteForm(orgId, r.project_id, f, () => runPage(orgId, runId)) : null), h('td', { class: 'url' }, f.url || '')))))) : active ? msg('Running…') : empty('circle-check', 'No findings', 'Nothing broke on the pages TestPilot reached.')),
+            h('td', {}, f.message, f.details && f.details.requests && f.details.requests.length ? h('details', {}, h('summary', {}, 'Evidence'), h('pre', { class: 'mono' }, JSON.stringify(f.details.requests, null, 2))) : null, !active ? explainBox(orgId, runId, r.findings.indexOf(f)) : null, r.project_id && !active ? muteForm(orgId, r.project_id, f, () => again(() => runPage(orgId, runId))) : null), h('td', { class: 'url' }, f.url || '')))))) : active ? msg('Running…') : empty('circle-check', 'No findings', 'Nothing broke on the pages TestPilot reached.')),
         muted.length ? panel('Muted (' + muted.length + ')', 'bell-off', null, h('details', { class: 'more', id: 'muted' }, h('summary', {}, icon('chevron-right', 'sm'), 'Findings hidden by mute rules: they don\'t count for status or verdict'),
           tw(h('table', { class: 'stack-sm' }, h('tbody', {}, muted.map(f => h('tr', {}, h('td', {}, sevChip(f.severity)), h('td', {}, f.message), h('td', { class: 'url' }, f.url || '')))))))) : null,
         journeySection(r, base, active),
@@ -613,10 +647,8 @@
           r.files.length ? h('details', { class: 'files', open: r.files.length <= 6 || null }, h('summary', {}, r.files.length + ' file(s): logs, report, screenshots'), h('ul', { class: 'org-list' }, r.files.map(f => h('li', {}, h('a', { href: base + '/files/' + f.name.split('/').map(encodeURIComponent).join('/'), download: '' }, icon('file-text'), h('span', { class: 'grow mono' }, f.name), h('span', { class: 'muted' }, Math.ceil(f.size / 1024) + ' KB')))))) : empty('file-text', 'No files yet', active ? 'Screenshots and logs appear here as the run progresses.' : null))));
     if (r.project_id && !active) await visualReview(orgId, runId, r);
     clearTimeout(poll);
-    if (active) poll = setTimeout(() => { if (location.pathname === '/app/orgs/' + id(orgId) + '/runs/' + id(runId)) runPageQuiet(orgId, runId).catch(() => {}); }, 3000);
+    if (active) poll = setTimeout(() => { if (location.pathname === '/app/orgs/' + id(orgId) + '/runs/' + id(runId)) again(() => runPage(orgId, runId), true).catch(() => {}); }, 3000);
   }
-  /** Polling refresh: same page, no entrance animation (so a running run doesn't flicker). */
-  async function runPageQuiet(orgId, runId) { const y = scrollY; await runPage(orgId, runId); $app.classList.remove('enter'); scrollTo(0, y); }
   async function membersPage(orgId) {
     const base = '/orgs/' + id(orgId);
     const [org, members] = await Promise.all([api('GET', base), api('GET', base + '/members')]);
@@ -628,14 +660,14 @@
       h('div', { class: owner ? 'grid-2' : 'stack' },
         panel('Members', 'users', h('span', { class: 'count muted' }, String(members.length)),
           tw(h('table', {}, h('tbody', {}, members.map(m => h('tr', {}, h('td', {}, m.email, m.id === me.user.id ? h('span', { class: 'muted' }, ' (you)') : null), h('td', {}, h('span', { class: 'tag' + (m.role === 'owner' ? ' ok' : '') }, m.role)),
-            h('td', { class: 'num' }, owner && m.id !== me.user.id ? h('button', { type: 'button', class: 'link', onclick: async () => { await api('PATCH', base + '/members/' + id(m.id), { role: m.role === 'owner' ? 'member' : 'owner' }); toast('Role changed'); membersPage(orgId); } }, m.role === 'owner' ? 'Make member' : 'Make owner') : null,
+            h('td', { class: 'num' }, owner && m.id !== me.user.id ? h('button', { type: 'button', class: 'link', onclick: once(async () => { await api('PATCH', base + '/members/' + id(m.id), { role: m.role === 'owner' ? 'member' : 'owner' }); toast('Role changed'); again(() => membersPage(orgId)); }) }, m.role === 'owner' ? 'Make member' : 'Make owner') : null,
               (owner || m.id === me.user.id) ? h('button', { type: 'button', class: 'link danger', onclick: async () => {
                 if (!(await confirmBox(m.id === me.user.id ? 'Leave this organisation?' : 'Remove ' + m.email + '?', m.id === me.user.id ? 'You will lose access to its runs and projects.' : 'They lose access immediately.', m.id === me.user.id ? 'Leave' : 'Remove', true))) return;
-                try { await api('DELETE', base + '/members/' + id(m.id)); if (m.id === me.user.id) { orgsCache = null; go('/app'); } else { toast('Member removed'); membersPage(orgId); } } catch (e) { toast(e.message, 'error'); } } }, m.id === me.user.id ? 'Leave' : 'Remove') : null))))))),
+                try { await api('DELETE', base + '/members/' + id(m.id)); if (m.id === me.user.id) { orgsCache = null; go('/app'); } else { toast('Member removed'); again(() => membersPage(orgId)); } } catch (e) { toast(e.message, 'error'); } } }, m.id === me.user.id ? 'Leave' : 'Remove') : null))))))),
         owner ? h('div', { class: 'stack' },
-          panel('Invite', 'mail', null, form([['email', 'Email', 'email', { placeholder: 'teammate@company.com' }]], 'Send invite', async d => { await api('POST', base + '/invites', { email: d.email, role: 'member' }); membersPage(orgId); toast('Invite sent'); return 'Invite sent'; }, { icon: 'mail' })),
+          panel('Invite', 'mail', null, form([['email', 'Email', 'email', { placeholder: 'teammate@company.com' }]], 'Send invite', async d => { await api('POST', base + '/invites', { email: d.email, role: 'member' }); again(() => membersPage(orgId)); toast('Invite sent'); }, { icon: 'mail' })),
           invites.length ? panel('Pending invites', 'clock', null, h('ul', { class: 'org-list' }, invites.map(i => h('li', {}, h('div', { class: 'spread' }, h('span', {}, i.email + ' (pending)'),
-            h('button', { type: 'button', class: 'link danger', onclick: async () => { await api('DELETE', base + '/invites/' + id(i.id)); toast('Invite revoked'); membersPage(orgId); } }, 'Revoke')))))) : null) : null));
+            h('button', { type: 'button', class: 'link danger', onclick: once(async () => { await api('DELETE', base + '/invites/' + id(i.id)); toast('Invite revoked'); again(() => membersPage(orgId)); }) }, 'Revoke')))))) : null) : null));
   }
   async function keysPage(orgId) {
     const base = '/orgs/' + id(orgId);
@@ -646,7 +678,7 @@
       h('div', { class: owner ? 'grid-2' : 'stack' },
         panel('API keys', 'key-round', h('span', { class: 'count muted' }, String(keys.length)),
           keys.length ? tw(h('table', {}, h('thead', {}, h('tr', {}, ['Name', 'Key', 'Used', ''].map(x => h('th', {}, x)))), h('tbody', {}, keys.map(k => h('tr', {}, h('td', {}, k.name), h('td', { class: 'mono' }, k.prefix + '…'), h('td', {}, k.revoked_at ? h('span', { class: 'tag' }, 'revoked') : 'last used ' + when(k.last_used_at)),
-            h('td', { class: 'num' }, owner && !k.revoked_at ? h('button', { type: 'button', class: 'link danger', onclick: async () => { if (!(await confirmBox('Revoke ' + k.name + '?', 'Anything using this key (CI, scripts) stops working immediately.', 'Revoke', true))) return; await api('DELETE', base + '/keys/' + id(k.id)); toast('Key revoked'); keysPage(orgId); } }, 'Revoke') : null))))))
+            h('td', { class: 'num' }, owner && !k.revoked_at ? h('button', { type: 'button', class: 'link danger', onclick: async () => { if (!(await confirmBox('Revoke ' + k.name + '?', 'Anything using this key (CI, scripts) stops working immediately.', 'Revoke', true))) return; await api('DELETE', base + '/keys/' + id(k.id)); toast('Key revoked'); again(() => keysPage(orgId)); } }, 'Revoke') : null))))))
             : empty('key-round', 'No keys yet', 'Create a key to run TestPilot from GitHub Actions, GitLab CI or Bitbucket Pipelines.')),
         owner ? panel('New key', 'plus', null, form([['name', 'Name (e.g. GitHub Actions)']], 'Create key', async d => {
           const k = await api('POST', base + '/keys', d);
@@ -664,10 +696,10 @@
           d.lastError ? msg(d.lastError, 'error') : null,
           h('p', {}, 'DNS: add a TXT record ', h('code', {}, d.instructions.dns.name), ' with value ', h('code', {}, d.instructions.dns.value)),
           d.includeSubdomains ? null : h('p', {}, 'Or a file at ', h('code', {}, d.instructions.file.url), ' containing ', h('code', {}, d.instructions.file.content)),
-          owner ? h('div', { class: 'decision' }, h('button', { type: 'button', onclick: async e => { const btn = e.currentTarget; await busy(btn, async () => { try { const r = await api('POST', base + '/domains/' + id(d.id) + '/verify'); if (!r.verified) toast(r.error || 'Not verified yet', 'error'); else toast(d.host + ' verified'); } catch (err) { toast(err.message, 'error'); } }); domainsPage(orgId); } }, icon('shield-check'), 'Check now'),
-            h('button', { type: 'button', class: 'link danger', onclick: async () => { if (!(await confirmBox('Remove ' + d.host + '?', 'Active tests on it stop until it is verified again.', 'Remove', true))) return; await api('DELETE', base + '/domains/' + id(d.id)); toast('Domain removed'); domainsPage(orgId); } }, 'Remove')) : null))
+          owner ? h('div', { class: 'decision' }, h('button', { type: 'button', onclick: async e => { const btn = e.currentTarget; await busy(btn, async () => { try { const r = await api('POST', base + '/domains/' + id(d.id) + '/verify'); if (!r.verified) toast(r.error || 'Not verified yet', 'error'); else toast(d.host + ' verified'); } catch (err) { toast(err.message, 'error'); } }); again(() => domainsPage(orgId)); } }, icon('shield-check'), 'Check now'),
+            h('button', { type: 'button', class: 'link danger', onclick: async () => { if (!(await confirmBox('Remove ' + d.host + '?', 'Active tests on it stop until it is verified again.', 'Remove', true))) return; await api('DELETE', base + '/domains/' + id(d.id)); toast('Domain removed'); again(() => domainsPage(orgId)); } }, 'Remove')) : null))
           : empty('globe', 'No domains yet', 'Add the domains you own. Verification proves it is yours, so TestPilot may run tests that change data there.'),
-        owner ? panel('Add a domain', 'plus', null, form([['host', 'Domain (e.g. staging.example.com)']], 'Add', async d => { await api('POST', base + '/domains', { host: d.host }); toast('Domain added'); domainsPage(orgId); }, { icon: 'plus' })) : null));
+        owner ? panel('Add a domain', 'plus', null, form([['host', 'Domain (e.g. staging.example.com)']], 'Add', async d => { await api('POST', base + '/domains', { host: d.host }); toast('Domain added'); again(() => domainsPage(orgId)); }, { icon: 'plus' })) : null));
   }
 
   async function apiPage(orgId) {
@@ -677,7 +709,7 @@
       h('div', { class: 'row' }, h('button', { type: 'submit' }, icon('upload'), 'Upload')), h('div', { class: 'form-msg' }));
     upload.addEventListener('submit', async e => {
       e.preventDefault(); const out = upload.querySelector('.form-msg'); const f = upload.querySelector('input[type=file]').files[0];
-      try { if (!f) throw new Error('Choose a file'); await api('POST', base + '/api-specs', { name: upload.name.value || f.name, spec: await f.text() }); toast('Spec uploaded'); apiPage(orgId); }
+      try { if (!f) throw new Error('Choose a file'); await api('POST', base + '/api-specs', { name: upload.name.value || f.name, spec: await f.text() }); toast('Spec uploaded'); again(() => apiPage(orgId)); }
       catch (err) { out.replaceChildren(msg(err.message, 'error')); }
     });
     const start = h('form', {}, h('div', { class: 'fields' }, h('label', { class: 'wide' }, 'Spec', h('select', { name: 'specId' }, specs.map(s => h('option', { value: id(s.id) }, s.name + ' (' + s.endpoint_count + ' endpoints)')))),
@@ -697,7 +729,7 @@
         h('div', { class: 'stack' },
           panel('API specs', 'braces', h('span', { class: 'count muted' }, String(specs.length)),
             specs.length ? h('ul', { class: 'org-list' }, specs.map(s => h('li', {}, h('div', { class: 'spread' }, h('span', {}, h('strong', {}, s.name), h('span', { class: 'muted' }, ' — ' + s.title + ' (' + s.format + ', ' + s.endpoint_count + ' endpoints)')),
-              h('button', { type: 'button', class: 'link danger', onclick: async () => { if (!(await confirmBox('Delete ' + s.name + '?', 'Past runs keep their results.', 'Delete', true))) return; await api('DELETE', base + '/api-specs/' + id(s.id)); toast('Spec deleted'); apiPage(orgId); } }, 'Delete')))))
+              h('button', { type: 'button', class: 'link danger', onclick: async () => { if (!(await confirmBox('Delete ' + s.name + '?', 'Past runs keep their results.', 'Delete', true))) return; await api('DELETE', base + '/api-specs/' + id(s.id)); toast('Spec deleted'); again(() => apiPage(orgId)); } }, 'Delete')))))
               : empty('braces', 'No specs yet', 'Upload an OpenAPI 3, Swagger 2 or Postman collection to get started.')),
           specs.length ? panel('Start an API run', 'play', null, start) : null),
         panel('Upload a spec', 'upload', null, upload)));
@@ -713,7 +745,7 @@
     const diffs = await api('GET', '/orgs/' + id(orgId) + '/runs/' + id(runId) + '/diffs');
     const files = '/orgs/' + id(orgId) + '/runs/' + id(runId) + '/files/';
     const img = (src, alt) => h('figure', {}, h('a', { href: src, target: '_blank', title: 'Open full size: ' + alt }, h('img', { src, alt, loading: 'lazy', class: 'shot' })), h('figcaption', {}, alt));
-    const act = (key, what) => h('button', { type: 'button', class: what === 'accept' ? 'sm' : 'danger sm', onclick: async e => { await busy(e.currentTarget, () => api('POST', '/orgs/' + id(orgId) + '/runs/' + id(runId) + '/diffs/' + what, { key })); toast(what === 'accept' ? 'Accepted into the baseline' : 'Rejected'); runPage(orgId, runId); } }, icon(what === 'accept' ? 'check' : 'x', 'sm'), what === 'accept' ? 'Accept' : 'Reject');
+    const act = (key, what) => h('button', { type: 'button', class: what === 'accept' ? 'sm' : 'danger sm', onclick: async e => { await busy(e.currentTarget, () => api('POST', '/orgs/' + id(orgId) + '/runs/' + id(runId) + '/diffs/' + what, { key })); toast(what === 'accept' ? 'Accepted into the baseline' : 'Rejected'); again(() => runPage(orgId, runId)); } }, icon(what === 'accept' ? 'check' : 'x', 'sm'), what === 'accept' ? 'Accept' : 'Reject');
     const all = diffs.filter(d => d.status !== 'unchanged');
     const shots = all.filter(d => d.kind === 'screenshot');
     const engs = [...new Set(shots.map(d => engOf(d.key)))];
@@ -828,7 +860,7 @@
       const engines = ['chromium'];
       for (const c of save.closest('section').querySelectorAll('input[type=checkbox]:checked')) { const [k, o] = c.name.split(':'); if (k === 'engine') { if (o !== 'chromium') engines.push(o); continue; } chosen.set(k, [...(chosen.get(k) || []), o]); }
       const devices = [...chosen].map(([k, o]) => ({ id: k, orientations: o }));
-      try { await api('PATCH', base, { name: p.name, config: { ...p.config, visual: { ...(p.config.visual || {}), devices, engines } } }); toast('Devices saved'); projectPage(orgId, p.id); }
+      try { await api('PATCH', base, { name: p.name, config: { ...p.config, visual: { ...(p.config.visual || {}), devices, engines } } }); toast('Devices saved'); again(() => projectPage(orgId, p.id)); }
       catch (e) { fill(note, msg(e.message, 'error')); }
     } }, icon('save'), 'Save devices');
     const engNote = d.engines.length > 1 ? 'Engines (Firefox has no phone/tablet emulation; Firefox/WebKit need pro or team):' : 'Engines: only Chromium is enabled on this server.';
@@ -842,7 +874,7 @@
     const owner = org.role === 'owner';
     const list = l.links.length ? tw(h('table', {}, h('tr', {}, h('th', {}, 'Host'), h('th', {}, 'Repository'), owner ? h('th', {}, '') : null),
       l.links.map(x => h('tr', {}, h('td', {}, h('span', { class: 'tag' }, x.host)), h('td', {}, x.repo + (x.baseUrl && x.baseUrl !== 'https://gitlab.com' ? ' (' + x.baseUrl + ')' : '')),
-        owner ? h('td', { class: 'num' }, h('button', { type: 'button', class: 'danger sm', onclick: async () => { if (!(await confirmBox('Unlink ' + x.repo + '?', 'Its merge/pull requests will no longer be tested.', 'Unlink', true))) return; await api('DELETE', base + '/links/' + x.host + '/' + encodeURIComponent(x.id)); toast('Repository unlinked'); projectPage(orgId, p.id); } }, 'Unlink')) : null))))
+        owner ? h('td', { class: 'num' }, h('button', { type: 'button', class: 'danger sm', onclick: async () => { if (!(await confirmBox('Unlink ' + x.repo + '?', 'Its merge/pull requests will no longer be tested.', 'Unlink', true))) return; await api('DELETE', base + '/links/' + x.host + '/' + encodeURIComponent(x.id)); toast('Repository unlinked'); again(() => projectPage(orgId, p.id)); } }, 'Unlink')) : null))))
       : h('p', { class: 'muted' }, 'No repositories linked yet.');
     if (!owner) return panel('Code hosts', 'git-pull-request', null, list);
     const out = h('div', {});
@@ -858,7 +890,7 @@
           for (const i of f.querySelectorAll('input[type=password]')) i.value = '';
           fill(out, h('div', { class: 'suggest' }, h('strong', { class: 'row' }, icon('circle-check'), 'Linked ' + r.repo + '. Add a webhook in ' + host + ' with:'),
             h('p', {}, 'URL: ', h('code', {}, r.webhookUrl)), h('p', {}, 'Secret: ', h('code', { class: 'secret' }, r.webhookSecret)), h('div', { class: 'row' }, copyBtn(r.webhookSecret)),
-            h('p', { class: 'muted' }, 'This secret is shown only now. ' + (r.note || '')), h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => projectPage(orgId, p.id) }, 'Done'))));
+            h('p', { class: 'muted' }, 'This secret is shown only now. ' + (r.note || '')), h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => again(() => projectPage(orgId, p.id)) }, 'Done'))));
         } catch (err) { fill(out, msg(err.message, 'error')); }
       } }, h('h3', { class: 'row' }, icon('git-pull-request', 'sm'), 'Link ' + (host === 'gitlab' ? 'GitLab' : 'Bitbucket')), inputs, h('div', { class: 'row' }, h('button', { type: 'submit' }, 'Link')));
       return f;
@@ -886,7 +918,7 @@
         const sel = h('select', { name: 'repo' }, repos.map(r => h('option', { value: String(r.id) }, r.fullName)));
         const go2 = h('button', { type: 'submit' }, 'Link');
         const f = h('form', { class: 'card', onsubmit: async e => { e.preventDefault();
-          try { const r = await busy(go2, () => api('POST', url, { repoId: Number(sel.value) })); clear(); toast('Linked ' + r.repo); projectPage(orgId, p.id); }
+          try { const r = await busy(go2, () => api('POST', url, { repoId: Number(sel.value) })); clear(); toast('Linked ' + r.repo); again(() => projectPage(orgId, p.id)); }
           catch (err) { fill(out, msg(err.message, 'error')); } } },
           h('h3', { class: 'row' }, icon('git-pull-request', 'sm'), 'Pick the GitHub repository for this project'), h('label', {}, 'Repository ', sel), h('div', { class: 'row' }, go2));
         fill(out, f);
@@ -1008,9 +1040,19 @@
     return h('span', {}, file, h('button', { type: 'button', class: 'secondary', id: 'import-tests', disabled: tests.length >= 20 ? '' : null, onclick: () => file.click() }, icon('file-up', 'sm'), 'Import'));
   }
   /** Phase 10 step 4: automatic checks that need no verified domain (safe mode). */
-  function checksPanel(p, base, refresh) {
+  function checksPanel(p, base) {
+    // Each tick saves just that setting and leaves the page where it is (no reload, no jump to the top).
+    // Saves go one after another, each with the latest settings, so two quick ticks can't undo each other.
+    let queue = Promise.resolve();
     const toggle = (key, idv, label) => { const box = h('input', { type: 'checkbox', id: idv, checked: p.config[key] ? '' : null });
-      box.addEventListener('change', async () => { try { await api('PATCH', base, { name: p.name, config: Object.assign({}, p.config, { [key]: box.checked }) }); toast('Saved'); refresh(); } catch (err) { box.checked = !box.checked; toast(err.message, 'error'); } });
+      box.addEventListener('change', () => {
+        const want = box.checked;
+        p.config = Object.assign({}, p.config, { [key]: want });
+        queue = queue.then(async () => {
+          try { await api('PATCH', base, { name: p.name, config: p.config }); toast('Saved'); }
+          catch (err) { p.config = Object.assign({}, p.config, { [key]: !want }); box.checked = !want; toast(err.message, 'error'); }
+        });
+      });
       return h('label', { class: 'check' }, box, ' ', label); };
     return panel('Automatic checks', 'shield-check', null, h('div', { class: 'stack' },
       toggle('formChecks', 'form-checks', 'Check forms: submit them empty, with an invalid email and with a very long value, and make sure the page shows its own error. Safe mode: nothing is sent to your server; payment, delete and login forms are skipped.'),
@@ -1059,7 +1101,7 @@
       h('label', {}, 'Run this project automatically ', every), sch.schedule ? h('p', { class: 'muted' }, 'Next run: ' + when(sch.schedule.next_at) + (sch.schedule.last_error ? ' · last attempt failed: ' + sch.schedule.last_error : '')) : null,
       h('h3', {}, 'Alerts'), h('p', { class: 'muted' }, 'You get one message when tests or a page check start failing, and one when they pass again.'),
       al.channels.length ? tw(h('table', { id: 'alerts-table' }, h('tbody', {}, al.channels.map(c => h('tr', {}, h('td', {}, c.kind), h('td', {}, c.label),
-        h('td', { class: 'num' }, h('button', { type: 'button', class: 'link', onclick: async () => { try { await api('POST', base + '/alerts/' + id(c.id) + '/test'); toast('Test alert queued'); } catch (e) { err(e); } } }, 'Send test'), ' ',
+        h('td', { class: 'num' }, h('button', { type: 'button', class: 'link', onclick: once(async () => { try { await api('POST', base + '/alerts/' + id(c.id) + '/test'); toast('Test alert queued'); } catch (e) { err(e); } }) }, 'Send test'), ' ',
           h('button', { type: 'button', class: 'link danger', onclick: async () => { if (await confirmBox('Remove alert channel?', c.label, 'Remove', true)) { await api('DELETE', base + '/alerts/' + id(c.id)).catch(err); refresh(); } } }, 'Remove'))))))) : null,
       h('div', { class: 'row' }, kind, target, h('button', { type: 'button', class: 'secondary', id: 'add-alert', onclick: async e => { await busy(e.currentTarget, async () => { try {
         const r = await api('POST', base + '/alerts', { kind: kind.value, target: target.value });
@@ -1068,11 +1110,11 @@
       h('h3', {}, 'Uptime'), up.checks.length ? tw(h('table', { id: 'uptime-table' }, h('tbody', {}, up.checks.map(c => h('tr', {},
         h('td', {}, c.last_ok == null ? statusChip('queued') : c.last_ok ? statusChip('passed') : statusChip('failed')), h('td', { class: 'url' }, c.url),
         h('td', { class: 'muted' }, c.last_at ? (c.last_status || 'no response') + ' · ' + c.last_ms + ' ms' : 'not checked yet'), h('td', { class: 'muted' }, 'every ' + (c.every_sec >= 60 ? c.every_sec / 60 + ' min' : c.every_sec + ' s')),
-        h('td', { class: 'num' }, h('button', { type: 'button', class: 'link danger', onclick: async () => { await api('DELETE', base + '/uptime/' + id(c.id)).catch(err); refresh(); } }, 'Remove'))))))) : h('p', { class: 'muted' }, 'No uptime checks yet.'),
-      h('div', { class: 'row' }, path, freq, h('button', { type: 'button', class: 'secondary', id: 'add-uptime', onclick: async () => { try { await api('POST', base + '/uptime', { path: path.value, everySec: Number(freq.value) }); toast('Uptime check added'); refresh(); } catch (e) { err(e); } } }, icon('plus', 'sm'), 'Add check')),
+        h('td', { class: 'num' }, h('button', { type: 'button', class: 'link danger', onclick: once(async () => { await api('DELETE', base + '/uptime/' + id(c.id)).catch(err); refresh(); }) }, 'Remove'))))))) : h('p', { class: 'muted' }, 'No uptime checks yet.'),
+      h('div', { class: 'row' }, path, freq, h('button', { type: 'button', class: 'secondary', id: 'add-uptime', onclick: once(async () => { try { await api('POST', base + '/uptime', { path: path.value, everySec: Number(freq.value) }); toast('Uptime check added'); refresh(); } catch (e) { err(e); } }) }, icon('plus', 'sm'), 'Add check')),
       h('h3', {}, 'Status badge'), badgeBox,
-      h('button', { type: 'button', class: 'secondary', id: 'make-badge', onclick: async () => { try { const { token } = await api('POST', base + '/badge', {}); const url = location.origin + '/badge/' + token + '.svg';
-        fill(badgeBox, h('img', { src: url, alt: 'TestPilot status badge' }), h('pre', { class: 'mono' }, '![TestPilot](' + url + ')'), copyBtn('![TestPilot](' + url + ')')); } catch (e) { err(e); } } }, 'Get badge'),
+      h('button', { type: 'button', class: 'secondary', id: 'make-badge', onclick: once(async () => { try { const { token } = await api('POST', base + '/badge', {}); const url = location.origin + '/badge/' + token + '.svg';
+        fill(badgeBox, h('img', { src: url, alt: 'TestPilot status badge' }), h('pre', { class: 'mono' }, '![TestPilot](' + url + ')'), copyBtn('![TestPilot](' + url + ')')); } catch (e) { err(e); } }) }, 'Get badge'),
       out));
   }
   /** Phase 13: step replay (the run's own step screenshots, shown in order). */
@@ -1115,9 +1157,9 @@
     return panel('Self-hosted runners', 'server', null, h('div', { class: 'stack' },
       h('p', { class: 'muted' }, 'A runner tests sites inside your own network. Run it there with: TESTPILOT_URL=' + location.origin + ' TESTPILOT_RUNNER_TOKEN=… npm run runner'),
       runners.length ? tw(h('table', {}, h('tbody', {}, runners.map(r => h('tr', {}, h('td', {}, h('strong', {}, r.name)), h('td', { class: 'muted' }, r.last_seen ? 'last seen ' + when(r.last_seen) : 'never connected'),
-        h('td', { class: 'num' }, h('button', { type: 'button', class: 'link danger', onclick: async () => { if (await confirmBox('Remove runner?', 'Its token stops working at once.', 'Remove', true)) { await api('DELETE', base + '/' + id(r.id)); membersPage(orgId); } } }, 'Remove'))))))) : null,
-      h('div', { class: 'row' }, name, h('button', { type: 'button', class: 'secondary', id: 'add-runner', onclick: async () => { try { const r = await api('POST', base, { name: name.value });
-        fill(out, msg('Copy this token now, it is shown once:', 'warn'), h('pre', { class: 'mono' }, r.token), copyBtn(r.token)); } catch (e) { fill(out, msg(e.message, 'error')); } } }, icon('plus', 'sm'), 'Add runner')), out));
+        h('td', { class: 'num' }, h('button', { type: 'button', class: 'link danger', onclick: async () => { if (await confirmBox('Remove runner?', 'Its token stops working at once.', 'Remove', true)) { await api('DELETE', base + '/' + id(r.id)); again(() => membersPage(orgId)); } } }, 'Remove'))))))) : null,
+      h('div', { class: 'row' }, name, h('button', { type: 'button', class: 'secondary', id: 'add-runner', onclick: once(async () => { try { const r = await api('POST', base, { name: name.value });
+        fill(out, msg('Copy this token now, it is shown once:', 'warn'), h('pre', { class: 'mono' }, r.token), copyBtn(r.token)); } catch (e) { fill(out, msg(e.message, 'error')); } }) }, icon('plus', 'sm'), 'Add runner')), out));
   }
   async function testsPanel(orgId, p, base, refresh) {
     const tests = (p.config.tests || []).slice();
@@ -1161,10 +1203,10 @@
           panel('Recent runs', 'activity', null, p.runs.length ? tw(h('table', {}, h('tbody', {}, p.runs.map(r => h('tr', {}, h('td', {}, runLink(orgId, r, when(r.created_at))), h('td', {}, statusChip(r.status)),
             h('td', {}, r.verdict ? h('span', { class: 'tag ' + (r.verdict === 'pass' ? 'ok' : r.verdict === 'regressions' ? 'warn' : '') }, r.verdict) : '—')))))) : empty('activity', 'No runs yet', 'Press Run now to take the first baseline.')),
           await a11yTrend(orgId, p.id, base) || panel('Accessibility trend', 'accessibility', null, h('p', { class: 'muted' }, p.config.a11y ? 'The trend appears after the first run.' : 'Accessibility checks are off for this project.'))),
-        await testsPanel(orgId, p, base, () => projectPage(orgId, p.id)),
-        checksPanel(p, base, () => projectPage(orgId, p.id)),
-        await mutesPanel(orgId, p, base, () => projectPage(orgId, p.id)),
-        await alwaysOnPanel(orgId, p, base, () => projectPage(orgId, p.id)),
+        await testsPanel(orgId, p, base, () => again(() => projectPage(orgId, p.id))),
+        checksPanel(p, base),
+        await mutesPanel(orgId, p, base, () => again(() => projectPage(orgId, p.id))),
+        await alwaysOnPanel(orgId, p, base, () => again(() => projectPage(orgId, p.id))),
         instructions,
         await devicePicker(orgId, p, base),
         await codeHosts(orgId, p, base),
