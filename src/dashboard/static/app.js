@@ -671,18 +671,23 @@
   }
   async function keysPage(orgId) {
     const base = '/orgs/' + id(orgId);
-    const [org, keys] = await Promise.all([api('GET', base), api('GET', base + '/keys')]);
+    const [org, keys0] = await Promise.all([api('GET', base), api('GET', base + '/keys')]);
     const owner = org.role === 'owner';
     const shown = h('div');
-    render(orgTabs(orgId, org, 'API keys', 'For CI and the /v1 API. Keys are shown once; store them as a secret in your CI.'),
-      h('div', { class: owner ? 'grid-2' : 'stack' },
-        panel('API keys', 'key-round', h('span', { class: 'count muted' }, String(keys.length)),
+    // SCOPE-21: the list is drawn by a function, so a new key shows up in it at once (no reload, no stale "No keys yet").
+    const listPanel = keys => panel('API keys', 'key-round', h('span', { class: 'count muted' }, String(keys.length)),
           keys.length ? tw(h('table', {}, h('thead', {}, h('tr', {}, ['Name', 'Key', 'Used', ''].map(x => h('th', {}, x)))), h('tbody', {}, keys.map(k => h('tr', {}, h('td', {}, k.name), h('td', { class: 'mono' }, k.prefix + '…'), h('td', {}, k.revoked_at ? h('span', { class: 'tag' }, 'revoked') : 'last used ' + when(k.last_used_at)),
             h('td', { class: 'num' }, owner && !k.revoked_at ? h('button', { type: 'button', class: 'link danger', onclick: async () => { if (!(await confirmBox('Revoke ' + k.name + '?', 'Anything using this key (CI, scripts) stops working immediately.', 'Revoke', true))) return; await api('DELETE', base + '/keys/' + id(k.id)); toast('Key revoked'); again(() => keysPage(orgId)); } }, 'Revoke') : null))))))
-            : empty('key-round', 'No keys yet', 'Create a key to run TestPilot from GitHub Actions, GitLab CI or Bitbucket Pipelines.')),
+            : empty('key-round', 'No keys yet', 'Create a key to run TestPilot from GitHub Actions, GitLab CI or Bitbucket Pipelines.'));
+    let list = listPanel(keys0);
+    render(orgTabs(orgId, org, 'API keys', 'For CI and the /v1 API. Keys are shown once; store them as a secret in your CI.'),
+      h('div', { class: owner ? 'grid-2' : 'stack' },
+        list,
         owner ? panel('New key', 'plus', null, form([['name', 'Name (e.g. GitHub Actions)']], 'Create key', async d => {
           const k = await api('POST', base + '/keys', d);
           shown.replaceChildren(msg('Copy this key now: it will not be shown again.', 'ok'), h('pre', { class: 'mono secret' }, k.key), h('div', { class: 'row' }, copyBtn(k.key)));
+          const fresh = listPanel(await api('GET', base + '/keys')); list.replaceWith(fresh); list = fresh;
+          const input = document.querySelector('#app input[name=name]'); if (input) input.value = '';
         }, { icon: 'plus' }), shown) : null));
   }
   async function domainsPage(orgId) {

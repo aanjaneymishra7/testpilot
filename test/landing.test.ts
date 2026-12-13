@@ -17,7 +17,7 @@ test('landing page: no leftover template placeholders, mobile-ready, real contac
 });
 
 test('landing page: every link goes to sign-up or log-in in the app (open sign-up, SCOPE-19)', () => {
-  for (const m of page.matchAll(/href="([^"#][^"]*)"/g)) {
+  for (const m of page.matchAll(/<a [^>]*href="([^"#][^"]*)"/g)) {   // links people click (a <link rel="icon"> is not one)
     const href = m[1];
     if (/^mailto:|^\/$/.test(href)) continue;
     assert.match(href, /^https:\/\/app\.testpilot\.ai\.id\/(signup|login)$/, `unexpected link ${href}`);
@@ -58,7 +58,18 @@ test('setup.sh: --landing-domain is validated, must differ from the app domain, 
 
 // SCOPE-16: the tutorial video
 const MEDIA = 'deploy/landing/media/';
-const VIDEO_SECONDS = 829; // 13:50
+
+/** Length in seconds from the MP4's movie header (mvhd), so the page is checked against the file that ships. */
+function mp4Seconds(file: string): number {
+  const buf = readFileSync(file);
+  const at = buf.indexOf('mvhd', 0, 'latin1');
+  if (at < 0) throw new Error('no mvhd box');
+  const v = buf[at + 4];
+  const scale = buf.readUInt32BE(at + (v === 1 ? 24 : 16));
+  const dur = v === 1 ? Number(buf.readBigUInt64BE(at + 28)) : buf.readUInt32BE(at + 20);
+  return dur / scale;
+}
+const VIDEO_SECONDS = mp4Seconds(MEDIA + 'testpilot-tutorial-720p.mp4');
 
 /** Top-level MP4 boxes in file order, e.g. ['ftyp', 'moov', 'free', 'mdat']. */
 function mp4Boxes(file: string): string[] {
@@ -88,6 +99,22 @@ test('landing page: the tour section, its nav link and chapter buttons', () => {
     last = secs;
   }
   assert.match(page, /getElementById\('tour-video'\)[^]*currentTime = t[^]*loadedmetadata/, 'buttons seek, and wait for the video index first');
+});
+
+test('landing page: the stated length matches the video (SCOPE-21)', () => {
+  const words = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen'];
+  const total = Math.round(VIDEO_SECONDS), m = Math.floor(total / 60), sec = total % 60;
+  assert.match(page, new RegExp(`<p class="intro">${words[Math.round(VIDEO_SECONDS / 60)]} minutes,`), 'intro says the rounded length');
+  assert.ok(page.includes(`aria-label="TestPilot tutorial video, ${m} minutes ${sec} seconds,`), `video label says ${m} minutes ${sec} seconds`);
+});
+
+test('landing page and app: the tab icon is the SCOPE-17 mark (SCOPE-21)', () => {
+  assert.match(page, /<link rel="icon" href="favicon.svg" type="image\/svg\+xml">/);
+  for (const f of ['deploy/landing/favicon.svg', 'src/dashboard/static/favicon.svg']) {
+    const svg = readFileSync(f, 'utf8');
+    assert.ok(svg.includes('#4f51c0'), `${f} uses the accent`);
+    assert.ok(!/d4f28a|>TP</i.test(svg), `${f} is not the old lime TP tile`);
+  }
 });
 
 test('landing page: the video loads nothing until played, plays inline, and points at real files', () => {
