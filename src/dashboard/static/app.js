@@ -135,8 +135,10 @@
     else if (wasInPage) $app.focus({ preventScroll: true });   // the control is gone (e.g. a removed row): stay in the page, not at the top
   }
   function render(...nodes) {
-    if (quiet) { fill($app, ...nodes); crumbs(null); return; }
-    $app.classList.remove('enter'); fill($app, ...nodes);
+    // SCOPE-22: a quiet render must not replay the entrance: $app still has .enter from the first render, and new
+    // children would rise again. .settled also stops meters and bars growing again from zero.
+    if (quiet) { $app.classList.remove('enter'); $app.classList.add('settled'); fill($app, ...nodes); crumbs(null); return; }
+    $app.classList.remove('enter', 'settled'); fill($app, ...nodes);
     crumbs(null);
     [...$app.children].forEach((c, i) => c.style.setProperty('--i', String(Math.min(i, 8))));
     void $app.offsetWidth; $app.classList.add('enter');
@@ -609,11 +611,21 @@
       h('tbody', {}, buckets.map(b => h('tr', {}, h('td', {}, fmt(b.t)), h('td', {}, String(b.ok)), h('td', {}, String(b.bad)), h('td', {}, String(b.other))))));
     return h('div', { class: 'overview', id: 'overview' }, cards, panel('Runs per day', 'activity', h('span', { class: 'count muted' }, 'Last 14 days'), h('div', { class: 'chart' }, legend, plot, xs, table)));
   }
-  let poll = null;
-  async function runPage(orgId, runId) {
+  let poll = null, shownRun = null;   // shownRun: what the page shows now, so an update that changes nothing redraws nothing
+  async function runPage(orgId, runId, polled) {
     const base = '/orgs/' + id(orgId) + '/runs/' + id(runId);
-    const [r, org] = await Promise.all([api('GET', base), api('GET', '/orgs/' + id(orgId)).catch(() => ({ name: '' }))]);
-    sidebar(orgId, org).catch(() => {});
+    const later = () => { if (location.pathname === '/app/orgs/' + id(orgId) + '/runs/' + id(runId)) again(() => runPage(orgId, runId, true), true).catch(() => {}); };
+    let fresh = null;
+    if (polled && shownRun && shownRun.id === runId) {
+      // SCOPE-22: a running run checks every 3 s, but redraws only when something changed. Only for these
+      // automatic checks: after an action (Accept, Cancel run) the page always redraws, since what changed may live
+      // outside the run itself (a visual decision is stored with the baseline)
+      fresh = await api('GET', base);
+      if (JSON.stringify(fresh) === shownRun.json) { clearTimeout(poll); poll = setTimeout(later, 3000); return; }
+    }
+    const [r, org] = await Promise.all([fresh || api('GET', base), api('GET', '/orgs/' + id(orgId)).catch(() => ({ name: '' }))]);
+    shownRun = { id: runId, json: JSON.stringify(r) };
+    if (!quiet) sidebar(orgId, org).catch(() => {});   // the menu doesn't change while a run updates
     const muted = r.findings.filter(f => f.muted_by), live = r.findings.filter(f => !f.muted_by);
     const a11y = live.filter(f => f.type === 'a11y'), other = live.filter(f => f.type !== 'a11y');
     // a project run is still "in progress" until its baseline verdict is stored
@@ -647,7 +659,7 @@
           r.files.length ? h('details', { class: 'files', open: r.files.length <= 6 || null }, h('summary', {}, r.files.length + ' file(s): logs, report, screenshots'), h('ul', { class: 'org-list' }, r.files.map(f => h('li', {}, h('a', { href: base + '/files/' + f.name.split('/').map(encodeURIComponent).join('/'), download: '' }, icon('file-text'), h('span', { class: 'grow mono' }, f.name), h('span', { class: 'muted' }, Math.ceil(f.size / 1024) + ' KB')))))) : empty('file-text', 'No files yet', active ? 'Screenshots and logs appear here as the run progresses.' : null))));
     if (r.project_id && !active) await visualReview(orgId, runId, r);
     clearTimeout(poll);
-    if (active) poll = setTimeout(() => { if (location.pathname === '/app/orgs/' + id(orgId) + '/runs/' + id(runId)) again(() => runPage(orgId, runId), true).catch(() => {}); }, 3000);
+    if (active) poll = setTimeout(later, 3000);
   }
   async function membersPage(orgId) {
     const base = '/orgs/' + id(orgId);
