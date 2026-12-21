@@ -6,12 +6,12 @@
  *  - Created and reset only by another admin or by support.sh on the server: both give a one-time password that must be
  *    changed before anything else works, plus a fresh authenticator secret. Nothing is ever emailed.
  */
-import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Db } from '../db/db.js';
 import { withTx } from '../db/db.js';
 import { hashPassword, verifyPassword, dummyHash, passwordProblem, sha256, normalizeEmail, HashBusyError } from '../accounts/crypto.js';
 import type { SecretBox } from '../platform/secrets.js';
-import { hotp } from '../otp/totp.js';
+import { base32Decode, hotp } from '../otp/totp.js';
 import { take, release } from '../platform/ratelimit.js';
 import { OrgError } from '../orgs/service.js';
 
@@ -31,7 +31,8 @@ export function base32(buf: Buffer) {
 /** One-time password: 4 groups of 5 from an unambiguous alphabet (~95 bits). */
 const PW_CHARS = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export function oneTimePassword() {
-  return Array.from({ length: 4 }, () => Array.from(randomBytes(5), b => PW_CHARS[b % PW_CHARS.length]).join('')).join('-');
+  // SCOPE-23: randomInt is exactly uniform; `byte % 55` favoured the first 36 characters
+  return Array.from({ length: 4 }, () => Array.from({ length: 5 }, () => PW_CHARS[randomInt(PW_CHARS.length)]).join('')).join('-');
 }
 
 export interface AdminSession { adminId: string; email: string; csrfToken: string; mustChangePassword: boolean; }
@@ -176,8 +177,3 @@ export class AdminAuth {
   }
 }
 
-function base32Decode(s: string): Buffer {
-  let bits = 0, value = 0; const out: number[] = [];
-  for (const ch of s) { const i = B32.indexOf(ch); if (i < 0) continue; value = (value << 5) | i; bits += 5; if (bits >= 8) { out.push((value >>> (bits - 8)) & 255); bits -= 8; } }
-  return Buffer.from(out);
-}
